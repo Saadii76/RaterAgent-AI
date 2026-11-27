@@ -44,8 +44,17 @@ async def acquire(page):
     raise RuntimeError("Task screen never appeared; stopped to avoid duplicate acquisition")
 
 async def read_task(page):
-    return {key: (await page.locator(f'[data-field="{key}"]').inner_text()).strip()
+    task = {key: (await page.locator(f'[data-field="{key}"]').inner_text()).strip()
             for key in ("query", "result", "page")}
+    link = page.locator('a[data-link="landing"]')
+    if await link.count():
+        async with page.context.expect_page() as popup:
+            await link.click()
+        destination = await popup.value
+        await destination.wait_for_load_state("domcontentloaded")
+        task["page"] = (await destination.locator("main").inner_text()).strip()
+        await destination.close()
+    return task
 
 async def fill_and_verify(page, scores):
     needs, quality, comment = scores

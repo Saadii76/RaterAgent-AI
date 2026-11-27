@@ -19,3 +19,8 @@ def test_submission_validation_retry():
     assert 'role="alert"' in response.text
     response = client.post('/submit/DEMO-001', data=payload)
     assert 'Submission confirmed' in response.text
+
+def test_landing_page_is_accessible():
+    response = client.get('/page/DEMO-001')
+    assert response.status_code == 200
+    assert 'food-safety' in response.text

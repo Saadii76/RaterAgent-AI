@@ -97,6 +97,7 @@ def task_ui(t, error=""):
 <p><b>Query</b> <span data-field="query">{escape(t.query)}</span></p>
 <p><b>Result</b> <span data-field="result">{escape(t.result)}</span></p>
 <p><b>Page</b> <span data-field="page">{escape(t.page)}</span></p>
+<p><a href="/page/{t.id}" target="_blank" data-link="landing">Open landing page</a></p>
 {warning}<form action="/submit/{t.id}" method="post">
 <label>Needs Met <input name="needs" aria-label="Needs Met" type="range" min="1" max="5" value="{t.needs or 3}"></label>
 <label>Page Quality <input name="quality" aria-label="Page Quality" type="range" min="1" max="5" value="{t.quality or 3}"></label>
@@ -110,6 +111,13 @@ def task(task_id: str):
         if t is None or t.done or active != task_id:
             raise HTTPException(404, "Not active")
         return task_ui(t)
+
+@app.get("/page/{task_id}", response_class=HTMLResponse)
+def landing_page(task_id: str):
+    t = next((x for x in items if x.id == task_id), None)
+    if t is None:
+        raise HTTPException(404, "Unknown landing page")
+    return frame(f"<h2>Landing page preview</h2><p>{escape(t.page)}</p>")
 
 @app.post("/submit/{task_id}", response_class=HTMLResponse)
 def submit(task_id: str, needs: int = Form(...), quality: int = Form(...), comment: str = Form("")):
@@ -142,8 +150,10 @@ def timer(action: str):
     global timer_running
     if action not in {"start", "stop"}:
         raise HTTPException(400)
-    timer_running = action == "start"
-    events.append("demo_timer:" + action)
+    requested = action == "start"
+    if timer_running != requested:
+        timer_running = requested
+        events.append("demo_timer:" + action)
     return {"simulated_project": "Glowstone-VIMA", "running": timer_running}
 
 @app.get("/audit")

@@ -30,7 +30,7 @@ from agent.evaluator import validate
 def test_evidence_validation_rejects_hallucination():
     task={'query':'eggs','result':'boiling eggs','page':'food safety detail'}
     result={'needs':5,'quality':4,'comment':'This explanation is grounded in actual displayed details.',
-            'evidence':['invented content not shown anywhere']}
+            'evidence':['invented content not shown anywhere'], 'guideline_refs':['Rule 1']}
     try:
         validate(result, task)
     except ValueError:

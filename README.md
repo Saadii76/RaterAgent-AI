@@ -11,8 +11,15 @@ This repository contains a **synthetic task lab**, not a live RaterHub integrati
 - Python 3.10, Playwright Chromium, Ollama `qwen3.5:4b`
 - Deterministic browser runner: **2/2 synthetic tasks submitted**
 - Real local Ollama inference: **2/2 synthetic tasks submitted**
-- Application validation and evaluator tests: **3 passed**
+- Application validation and recovery tests: **6 passed**
 - Demo timer: starts on acquired tasks and stops on an empty queue
+- Simulated stuck-acquisition recovery, validation repair and SQLite persistence tested
+- Container image built and local Docker endpoint returned HTTP 200
+- GitHub Actions CI runs Python tests on every push
+
+## Quick start (Windows)
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\start-demo.ps1` from this directory. Use `-Fixture` for deterministic sample ratings, `-Headed` for a visible isolated Chromium window, and `-Monitor` to check every 600 seconds while waiting for new local tasks.
 
 ## Installation
 
@@ -79,8 +86,9 @@ The website and all browser interactions are restricted to the local demo. No lo
 
 - Synthetic queue state and active claims are checkpointed in SQLite (`rateragent.sqlite3`) and recover after server restarts. Demo timer always defaults to off on restart.
 - Two small synthetic tasks are provided, not a scored benchmark dataset.
-- Guideline ingestion currently supports text/HTML from a URL in Python; the demo runner uses its own text guideline endpoint.
+- Guideline ingestion currently supports text/HTML from a supplied URL. The default demo uses its bundled rubric, and task source pages are opened in an isolated browser tab before evaluation. PDF and complex JS sites require future adapters.
 - Browser recovery and simulated first-submit validation repair have been tested. Use `/simulate/stuck-once` or `/simulate/validation-once` (POST) after `/reset` to reproduce them.
+- An Ollama 500 error and an ungrounded evidence answer were encountered during testing; the evaluator now retries transient transport errors and requests corrected model evidence within a bounded limit, without substituting guessed ratings.
 - Model ratings are not automatically equivalent to human expert labels; verify evidence quality separately.
 
 Run tests with `python -m pytest -q`.
