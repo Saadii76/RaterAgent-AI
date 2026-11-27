@@ -2,6 +2,8 @@
 
 **Local-first, no-paid-API autonomous browser evaluation agent** created as an AI engineering portfolio demonstration.
 
+![Local task evaluation demo](docs/demo.png)
+
 This repository contains a **synthetic task lab**, not a live RaterHub integration. The Glowstone-VIMA timer is simulated. Do not use the demo to claim real work hours or submit to third-party sites without authorization.
 
 ## Verified on Windows
@@ -43,6 +45,8 @@ For **real local model ratings**:
 python -m agent.runner --evaluator ollama --model qwen3.5:4b
 ```
 
+Add `--headed` to watch the agent operate in an isolated Chromium window. Use `--guidelines-url https://...` for another accessible text/HTML guideline, and `--instructions "..."` for additional preferences.
+
 To re-populate demo tasks:
 
 ```powershell
@@ -55,7 +59,7 @@ To check availability every 10 minutes (while the process remains running):
 python -m agent.runner --evaluator ollama --monitor --interval 600
 ```
 
-Open the demo at http://127.0.0.1:8000 and audit at http://127.0.0.1:8000/audit.
+Open the demo at http://127.0.0.1:8000 and audit at http://127.0.0.1:8000/audit. Pass `--guidelines-url https://your-guidelines-url` to load an explicit text/HTML rubric (or use the bundled one).
 
 ## Docker (demo website)
 
@@ -73,10 +77,10 @@ The website and all browser interactions are restricted to the local demo. No lo
 
 ## Current limitations
 
-- Demo queue is in-memory, so restarting the server resets it.
+- Synthetic queue state and active claims are checkpointed in SQLite (`rateragent.sqlite3`) and recover after server restarts. Demo timer always defaults to off on restart.
 - Two small synthetic tasks are provided, not a scored benchmark dataset.
 - Guideline ingestion currently supports text/HTML from a URL in Python; the demo runner uses its own text guideline endpoint.
-- Browser recovery handles failure to load the task screen, but fault-injection tests and durable crash checkpoints are future improvements.
+- Browser recovery and simulated first-submit validation repair have been tested. Use `/simulate/stuck-once` or `/simulate/validation-once` (POST) after `/reset` to reproduce them.
 - Model ratings are not automatically equivalent to human expert labels; verify evidence quality separately.
 
 Run tests with `python -m pytest -q`.

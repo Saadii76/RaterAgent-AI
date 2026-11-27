@@ -1,6 +1,8 @@
 """Local synthetic rating interface: deliberately not a third-party integration."""
 from dataclasses import dataclass
 from threading import RLock
+import os
+import sqlite3
 from html import escape
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, PlainTextResponse
@@ -31,6 +33,30 @@ items = [
 active = None
 timer_running = False
 events = []
+STUCK_ONCE = False
+VALIDATION_ONCE = False
+
+# Durable synthetic queue checkpoint: no external service or private data.
+DB_PATH = os.environ.get("RATERAGENT_DB", "rateragent.sqlite3")
+db_directory = os.path.dirname(os.path.abspath(DB_PATH))
+os.makedirs(db_directory, exist_ok=True)
+DB = sqlite3.connect(DB_PATH, check_same_thread=False)
+DB.execute("CREATE TABLE IF NOT EXISTS task_states (id TEXT PRIMARY KEY, done INTEGER, needs INTEGER, quality INTEGER, comment TEXT)")
+DB.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT)")
+DB.commit()
+for item in items:
+    stored = DB.execute("SELECT done, needs, quality, comment FROM task_states WHERE id=?", (item.id,)).fetchone()
+    if stored:
+        item.done, item.needs, item.quality, item.comment = bool(stored[0]), stored[1], stored[2], stored[3]
+saved_active = DB.execute("SELECT value FROM metadata WHERE key='active'").fetchone()
+if saved_active and any(x.id == saved_active[0] and not x.done for x in items):
+    active = saved_active[0]
+
+def persist():
+    for item in items:
+        DB.execute("INSERT OR REPLACE INTO task_states VALUES (?,?,?,?,?)", (item.id, int(item.done), item.needs, item.quality, item.comment))
+    DB.execute("INSERT OR REPLACE INTO metadata VALUES ('active', ?)", (active or "",))
+    DB.commit()
 
 def frame(body):
     return f"""<!doctype html><html><head><title>RaterAgent Demo</title><style>
@@ -51,13 +77,18 @@ def queue():
 
 @app.post("/acquire")
 def acquire():
-    global active
+    global active, STUCK_ONCE
     with lock:
         if not active:
             candidate = next((x for x in items if not x.done), None)
             if candidate:
                 active = candidate.id
                 events.append("acquired:" + active)
+        persist()
+        if STUCK_ONCE:
+            STUCK_ONCE = False
+            events.append("simulated_stuck_acquisition")
+            return HTMLResponse(frame("<h2>Loading task ...</h2>"))
         return RedirectResponse("/task/" + active if active else "/", status_code=303)
 
 def task_ui(t, error=""):
@@ -82,17 +113,23 @@ def task(task_id: str):
 
 @app.post("/submit/{task_id}", response_class=HTMLResponse)
 def submit(task_id: str, needs: int = Form(...), quality: int = Form(...), comment: str = Form("")):
-    global active
+    global active, VALIDATION_ONCE
     with lock:
         t = next((x for x in items if x.id == task_id), None)
         if not t or t.done or active != task_id:
             raise HTTPException(409, "Already submitted or not active")
         t.needs, t.quality, t.comment = needs, quality, comment
+        persist()
+        if VALIDATION_ONCE:
+            VALIDATION_ONCE = False
+            events.append("simulated_validation_error:" + task_id)
+            return task_ui(t, "Simulated validation failure: check fields and retry.")
         if not 1 <= needs <= 5 or not 1 <= quality <= 5 or len(comment.strip()) < 25:
             events.append("invalid:" + task_id)
             return task_ui(t, "Ratings must be 1-5; comment must be at least 25 characters.")
         t.done = True
         active = None
+        persist()
         events.append("submitted:" + task_id)
         return frame(f'<h2 data-state="submitted" data-task-id="{task_id}">Submission confirmed</h2><a href="/">Next task</a>')
 
@@ -113,14 +150,29 @@ def timer(action: str):
 def audit():
     return {"events": events, "timer_running": timer_running, "remaining": sum(not x.done for x in items), "completed": [x.id for x in items if x.done]}
 
+@app.post("/simulate/stuck-once")
+def simulate_stuck():
+    global STUCK_ONCE
+    STUCK_ONCE = True
+    return {"stuck_next_acquisition": True}
+
+@app.post("/simulate/validation-once")
+def simulate_validation():
+    global VALIDATION_ONCE
+    VALIDATION_ONCE = True
+    return {"reject_next_submission_once": True}
+
 @app.post("/reset")
 def reset():
-    global active, timer_running
+    global active, timer_running, STUCK_ONCE, VALIDATION_ONCE
     active = None
     timer_running = False
+    STUCK_ONCE = False
+    VALIDATION_ONCE = False
     events.clear()
     for t in items:
         t.done = False
         t.needs = t.quality = None
         t.comment = ""
+    persist()
     return {"reset": True}

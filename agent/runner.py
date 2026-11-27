@@ -75,12 +75,12 @@ async def submit(page, task_id, scores):
     raise RuntimeError("Validation could not be repaired")
 
 async def run(evaluator_mode="fixture", model="qwen3.5:4b", monitor=False,
-              interval=600, max_tasks=100, instructions=""):
-    guidelines = fetch_guidelines(BASE + "/guidelines.txt")
+              interval=600, max_tasks=100, instructions="", guidelines_url=None, headed=False):
+    guidelines = fetch_guidelines(guidelines_url or BASE + "/guidelines.txt")
     completed = 0
     async with async_playwright() as playwright:
         # A fresh browser context; NEVER attaches to personal Chrome or cookies.
-        browser = await playwright.chromium.launch(headless=True)
+        browser = await playwright.chromium.launch(headless=not headed)
         context = await browser.new_context()
         async def restrict(route):
             if route.request.url.startswith(BASE + "/") or route.request.url == BASE:
@@ -124,8 +124,10 @@ if __name__ == "__main__":
     p.add_argument("--evaluator", choices=("fixture","ollama"), default="fixture")
     p.add_argument("--model", default="qwen3.5:4b")
     p.add_argument("--monitor", action="store_true")
+    p.add_argument("--headed", action="store_true", help="Show isolated browser while running")
     p.add_argument("--interval", type=int, default=600)
     p.add_argument("--max-tasks", type=int, default=100)
     p.add_argument("--instructions", default="")
+    p.add_argument("--guidelines-url", default=None, help="Explicit URL for text/HTML guidelines")
     opts = p.parse_args()
-    asyncio.run(run(opts.evaluator, opts.model, opts.monitor, opts.interval, opts.max_tasks, opts.instructions))
+    asyncio.run(run(opts.evaluator, opts.model, opts.monitor, opts.interval, opts.max_tasks, opts.instructions, opts.guidelines_url, opts.headed))
