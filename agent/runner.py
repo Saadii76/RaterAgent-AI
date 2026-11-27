@@ -1,0 +1,131 @@
+"""Autonomous Playwright runner restricted to this project's localhost demo."""
+import argparse
+import asyncio
+import json
+from urllib.request import Request, urlopen
+from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
+from agent.evaluator import fetch_guidelines, evaluate
+
+BASE = "http://127.0.0.1:8000"
+
+def post(path):
+    with urlopen(Request(BASE + path, data=b"", method="POST"), timeout=8) as response:
+        return response.read()
+
+async def recognize(page):
+    if await page.locator('[data-state="task-ready"]').count():
+        return "ready"
+    if await page.locator('[data-state="no-tasks"]').count():
+        return "empty"
+    if await page.locator('[data-state="available"]').count():
+        return "available"
+    if await page.get_by_role("link", name="Open active task").count():
+        return "active"
+    return "unknown"
+
+async def acquire(page):
+    await page.goto(BASE, wait_until="domcontentloaded")
+    for attempt in range(3):
+        state = await recognize(page)
+        if state == "empty":
+            return None
+        if state == "active":
+            await page.get_by_role("link", name="Open active task").click()
+        elif state == "available":
+            await page.get_by_role("button", name="Acquire Task").click()
+        elif state == "unknown":
+            await page.reload(wait_until="domcontentloaded")
+        try:
+            await page.locator('[data-state="task-ready"]').wait_for(timeout=8000)
+            return await page.locator('[data-state="task-ready"]').get_attribute("data-task-id")
+        except BrowserTimeout:
+            # Reconcile before clicking Acquire again: server may own an active claim.
+            await page.goto(BASE, wait_until="domcontentloaded")
+    raise RuntimeError("Task screen never appeared; stopped to avoid duplicate acquisition")
+
+async def read_task(page):
+    return {key: (await page.locator(f'[data-field="{key}"]').inner_text()).strip()
+            for key in ("query", "result", "page")}
+
+async def fill_and_verify(page, scores):
+    needs, quality, comment = scores
+    for name, value in (("Needs Met", str(needs)), ("Page Quality", str(quality))):
+        slider = page.get_by_role("slider", name=name)
+        await slider.fill(value)
+        if await slider.input_value() != value:
+            raise RuntimeError(name + " slider did not keep its value")
+    field = page.get_by_role("textbox", name="Evaluation comment")
+    await field.fill(comment)
+    if await field.input_value() != comment:
+        raise RuntimeError("Comment did not keep its value")
+
+async def submit(page, task_id, scores):
+    for attempt in range(3):
+        await fill_and_verify(page, scores)
+        await page.get_by_role("button", name="Submit Task").click()
+        confirmation = page.locator('[data-state="submitted"]')
+        if await confirmation.count():
+            if await confirmation.get_attribute("data-task-id") != task_id:
+                raise RuntimeError("Task ID mismatch at confirmation")
+            return
+        alerts = page.get_by_role("alert")
+        if not await alerts.count():
+            raise RuntimeError("Unknown submission status; do not double submit")
+        print("Form validation failed, repairing:", await alerts.first.inner_text())
+    raise RuntimeError("Validation could not be repaired")
+
+async def run(evaluator_mode="fixture", model="qwen3.5:4b", monitor=False,
+              interval=600, max_tasks=100, instructions=""):
+    guidelines = fetch_guidelines(BASE + "/guidelines.txt")
+    completed = 0
+    async with async_playwright() as playwright:
+        # A fresh browser context; NEVER attaches to personal Chrome or cookies.
+        browser = await playwright.chromium.launch(headless=True)
+        context = await browser.new_context()
+        async def restrict(route):
+            if route.request.url.startswith(BASE + "/") or route.request.url == BASE:
+                await route.continue_()
+            else:
+                await route.abort()
+        await context.route("**/*", restrict)
+        page = await context.new_page()
+        try:
+            while completed < max_tasks:
+                task_id = await acquire(page)
+                if task_id is None:
+                    post("/timer/stop")
+                    print("No tasks available; simulated Glowstone-VIMA timer stopped.")
+                    if not monitor:
+                        break
+                    print(f"Monitoring again in {interval} seconds.")
+                    await asyncio.sleep(interval)
+                    continue
+                post("/timer/start")
+                task = await read_task(page)
+                if evaluator_mode == "fixture":
+                    scores = {"DEMO-001": (5, 4, "The result offers relevant egg boiling steps and the page gives a timing chart and safety advice."),
+                              "DEMO-002": (2, 3, "The result introduces Python generally and the page lacks dictionary examples, so it only partly meets the query.")}[task_id]
+                else:
+                    scores = await asyncio.to_thread(evaluate, task, guidelines, instructions, model)
+                await submit(page, task_id, scores)
+                completed += 1
+                print(f"Submitted {task_id}; needs={scores[0]}; quality={scores[1]}")
+        finally:
+            try:
+                post("/timer/stop")
+            finally:
+                await context.close()
+                await browser.close()
+    print(f"Completed={completed}")
+    return completed
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--evaluator", choices=("fixture","ollama"), default="fixture")
+    p.add_argument("--model", default="qwen3.5:4b")
+    p.add_argument("--monitor", action="store_true")
+    p.add_argument("--interval", type=int, default=600)
+    p.add_argument("--max-tasks", type=int, default=100)
+    p.add_argument("--instructions", default="")
+    opts = p.parse_args()
+    asyncio.run(run(opts.evaluator, opts.model, opts.monitor, opts.interval, opts.max_tasks, opts.instructions))
