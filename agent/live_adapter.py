@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 import asyncio
 import json
 import re
+from weakref import WeakKeyDictionary
 
 HOSTS = frozenset(("raterhub.com", "www.raterhub.com"))
 SUBMIT = "Submit"
@@ -21,6 +22,8 @@ ACQUIRE = "Acquire if available"
 BLOCKED_ACTIONS = {SUBMIT_STOP, CANCEL}
 MAX_TEXT = 12000
 MAX_BLOCKS = 50
+# Remember attempts in this inspector process; no blind retry on ambiguous response.
+_submission_attempts = WeakKeyDictionary()
 
 
 def allowed_url(url: str) -> bool:
@@ -277,6 +280,10 @@ async def click_approved_submit(page, snapshot: Snapshot, review: dict,
     matches = page.get_by_role("button", name=mode, exact=True)
     if await matches.count() != 1 or not await matches.first.is_enabled():
         raise RuntimeError("Submission control changed after approval")
+    if page in _submission_attempts:
+        raise RuntimeError("Submission already attempted in this task tab; do not retry blindly")
+    # Record the attempt before clicking because timeout does not prove failure.
+    _submission_attempts[page] = (snapshot.url, mode)
     await matches.first.click()
 
 

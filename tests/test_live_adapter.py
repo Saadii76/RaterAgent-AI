@@ -115,10 +115,22 @@ def test_browser_inspector_never_clicks_and_requires_fresh_approval():
             await click_approved_submit(page,snap,draft,
                 approval="APPROVE Submit "+snap.url, field_map=mapping)
             assert await page.evaluate("window.clicked") == "submit"
-            await click_approved_submit(page,snap,draft,
-                approval="APPROVE Submit and Stop Rating "+snap.url,
+            # Do not allow a second click in an ambiguously submitted task tab.
+            with pytest.raises(RuntimeError):
+                await click_approved_submit(page,snap,draft,
+                    approval="APPROVE Submit and Stop Rating "+snap.url,
+                    field_map=mapping, mode="Submit and Stop Rating")
+            assert await page.evaluate("window.clicked") == "submit"
+            # A fresh, separately approved mock task may use the stop action.
+            second = await context.new_page()
+            await second.goto("https://www.raterhub.com/evaluation/rater/task/show")
+            second_snap = await inspect_page(second)
+            for block in draft:
+                await second.locator(f"#{block}-comment").fill(draft[block]["comment"])
+            await click_approved_submit(second,second_snap,draft,
+                approval="APPROVE Submit and Stop Rating "+second_snap.url,
                 field_map=mapping, mode="Submit and Stop Rating")
-            assert await page.evaluate("window.clicked") == "stop"
+            assert await second.evaluate("window.clicked") == "stop"
             await browser.close()
     asyncio.run(scenario())
 
