@@ -42,6 +42,7 @@ def test_dashboard_loads_and_benchmark_report():
     assert page.status_code==200
     assert "Operator Dashboard" in page.text
     assert "Load 20 benchmark tasks" in page.text
+    assert "inspect-work-chrome.ps1" in page.text
     report=client.get("/api/benchmark/report")
     assert report.status_code==200
     assert report.json()["total"]==20

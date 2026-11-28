@@ -206,7 +206,7 @@ em{color:#b6e961;font-style:normal}.metric{font-weight:700;font-size:25px}
 <h3>Execution journal</h3><pre id="journal">—</pre></article></div>
 <p class="muted">No session starts automatically. Stop is graceful: the agent finishes or abandons the current operation at a safe checkpoint.</p>
 <article><h2>Live-site inspector (experimental)</h2><p>The Start agent button above runs <strong>synthetic localhost tasks only</strong>.
-For a separate read-only RaterHub inspection, run <code>inspect-live.ps1</code> on your laptop.
+For a read-only RaterHub inspection using your already signed-in Chrome Work window, run <code>inspect-work-chrome.ps1</code> (or the desktop Live Inspector shortcut). No new Google sign-in is required.
 No external task acquisition, form filling, or real submission is enabled through this dashboard.</p></article>
 <script>
 function input(id){return document.getElementById(id)}
