@@ -35,3 +35,31 @@ def test_fetched_landing_page_evidence_is_required():
     assert called==[]  # Blocked landing pages are detected before expensive vision work.
     assert result["results"][0]["page_reviewed"] is True
     assert result["task_id"]=="12345"
+
+def test_concurrent_fetch_reuses_identical_destinations():
+    from threading import Lock
+    from time import sleep
+    active=[0,0]
+    fetched=[]
+    lock=Lock()
+    cards=[]
+    for i in range(5):
+        link=f"https://example.org/doc-{i if i<3 else 2}"
+        cards.append({"id":f"L{i+1}",
+                      "result_text":"A long enough search-result description covering the enrollment question.",
+                      "hrefs":[{"href":link}],"image":None})
+    snap={"url":"https://www.raterhub.com/evaluation/rater/task/show?taskIds=12345",
+          "query":"How to register?","cards":cards}
+    def fetch(url):
+        with lock:
+            active[0]+=1
+            active[1]=max(active[1],active[0])
+            fetched.append(url)
+        sleep(.1)
+        with lock:active[0]-=1
+        return {"url":url,"page":"The original page provides enough substantive landing-page information for a defensible rating.","page_reviewed":True}
+    evidence=build_evidence(snap,fetch=fetch)
+    assert active[1]>=2
+    assert len(fetched)==3
+    assert len(evidence["results"])==5
+    assert not evidence["missing"]

@@ -30,7 +30,8 @@ function snapshot(){
   }
   return {id:idFor(card),card_id:card.id,result_text:read,hrefs,image};
  });
- return {url:location.href,query,cards:blocks,captured:new Date().toISOString(),
+ const estimate=(document.querySelector(".ewok-estimated-task-weight")?.textContent||"").trim();
+ return {url:location.href,query,cards:blocks,estimated_time:estimate,captured:new Date().toISOString(),
    extra_fields:{clarity:!!document.querySelector('input[name="clear_need"]'),
     acknowledgement:!!document.querySelector('input[name="acknowledgement"]'),
     dupes:!!document.querySelector('input[name="nomoredupes"]')}};
@@ -159,14 +160,32 @@ async function poll(){
    if(r.task_id!==taskId)throw Error("Snapshot task mismatch");
    captured=true;
   }
+  const expiry=document.getElementById("ewok-task-expire");
+  const countdown=document.getElementById("ewok-task-expire-timer");
+  let budget=null;
+  if(expiry && countdown && expiry.getClientRects().length &&
+     getComputedStyle(expiry).visibility!=="hidden"){
+    budget=await api("/api/live/clock/"+taskId,"POST",{
+      task_url:location.href,
+      actual_expiration_countdown:(countdown.textContent||"").trim()
+    });
+  }
   const state=await api("/api/live/task/"+taskId);
+  budget=budget||state.time_budget;
   ready=state.state==="draft_ready";
   if(state.calibration_dirty) {
    notify("error","Temporary calibration values must be reviewed before submission.");
+  } else if(budget?.warning_seconds){
+   const n=Math.ceil(budget.warning_seconds/60);
+   notify("warning"+n, n+" minute time-budget warning: review and submit the task manually.");
+  } else if(state.state==="review_now" || budget?.analysis_stopped){
+   notify("warning1","Time reserved for your review. No further AI work will start.");
   } else if(ready){
    notify("ready","Click the RaterAgent toolbar icon to apply the reviewed draft.");
+  } else if(state.state==="needs_page_evidence"){
+   notify("error","Landing-page evidence incomplete. Review directly in task.");
   } else {
-   notify("pending","Awaiting Python evidence evaluation.");
+   notify("pending","Python reviewing task within time budget.");
   }
  }catch(e){
   ready=false;

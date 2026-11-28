@@ -59,6 +59,10 @@ $env:RATERAGENT_ALLOW_RUNNER="1"
 
 Add `--headed` to show Chromium. The browser is isolated from your personal browser cookies/tabs.
 
+## Timed supervised rating — Phase 8
+
+Run the **RaterAgent Live Bridge** desktop shortcut before you acquire a task in the existing Chrome Work profile. Task capture and grounded draft preparation start automatically; no Developer Tools, source-inspection tabs, localhost dashboards or floating page controls are required. The agent uses the lower bound of RaterHub's **estimated** time (for example 12 minutes out of 12–15), reserves the final **2½ minutes for review/submission**, and displays 5m/2m/1m warnings on the extension toolbar. A separate visible *actual expiration countdown* overrides the planning estimate when available. Evidence retrieval is parallel and duplicate results reuse work. The extension never automatically submits or acquires tasks. See [Phase 8 timed workflow](docs/LIVE_EXECUTION.md).
+
 ## Supervised Python-to-Chrome live form filling (Phase 7)
 
 The Work Chrome **Live Bridge** extension connects the operator's already signed-in Chrome Work task to a loopback-only Python/Ollama agent. Python prepares ratings from independently inspected public landing-page evidence and image-backed result blocks. After an explicit in-browser review confirmation, the extension can fill custom Needs Met and Page Quality sliders and per-result comments, then independently verify their values. **It never acquires or submits live tasks.**

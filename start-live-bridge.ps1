@@ -12,6 +12,7 @@ try{
     return
   }
 }catch{}
-Write-Host 'Starting supervised local RaterHub bridge...' -ForegroundColor Cyan
+$env:RATERAGENT_LIVE_AUTOSTART='1'
+Write-Host 'Starting supervised local RaterHub bridge with deadline-aware draft preparation...' -ForegroundColor Cyan
 Write-Host 'Keep this console running while supervising a live rating task.'
 & $python -m agent.live_bridge

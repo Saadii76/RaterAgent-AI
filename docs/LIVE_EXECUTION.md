@@ -45,6 +45,19 @@ A supervised temporary live test also verified that Python's task-specific calib
 
 The synthetic end-to-end browser test still validates that the Python-provided complete draft can be applied by the extension to custom sliders and comments, with a server submission counter remaining zero.
 
+## Deadline-aware rating (Phase 8)
+
+The header text **Average Estimated Time = 12–15 minutes** is a *planning estimate*, not a hard expiration timer. The code extracts that estimate from `ewok-estimated-task-weight` and uses the **lower bound** (12 minutes in this example) to set a conservative time budget starting when the task is first captured. The actual expiry warning `ewok-task-expire-timer` is a separate control. **Only when that warning is actually visible** does the agent treat it as a hard expiration countdown.
+
+- Keep a **2½-minute reserve** for human review, duplicate confirmation and manual submission. Stop starting new AI calls when the reserve is reached; the reserve is not a guarantee of timely completion.
+- The existing Chrome toolbar badge displays **5m, 2m, 1m** at the corresponding *estimated time remaining* thresholds; warning color increases as the limit approaches. These are planning reminders unless an actual expiry countdown was observed. There are no page overlays, popups or additional browser tabs.
+- Public landing pages are inspected with **up to four concurrent fetch workers**. Exact duplicate URLs share landing-page evidence and AI ratings/comments; repeated image captures share local vision reads. Ollama calls are bounded by the available analysis time with a per-result cap of 75 seconds and **no live retry loop**.
+- On time exhaustion or inaccessible source material, the agent fails closed with `review_now` or `needs_page_evidence`. **It never invents missing ratings, acquires a new task, or submits a task.** The user may directly inspect provided task links and decide whether to finish or release through RaterHub itself.
+- With the bridge started through `start-live-bridge.ps1`, Python **automatically starts drafting when the signed-in extension captures a newly acquired task**; the operator still explicitly approves form filling by clicking the extension icon and manually submits.
+- The local countdown is initialized at snapshot capture, not guaranteed to match RaterHub's task-start time. If the actual task-expiration warning appears, its countdown supersedes the estimate. Treat the site's own timing as authoritative.
+
+**Final test:** First ensure no task is acquired, start `RaterAgent Live Bridge` from your desktop, and open RaterHub in Chrome Work. Acquire a task only when you are ready. Keep the page clean, review any linked landing pages as needed, watch the toolbar badge, and only fill a complete reviewed draft. Never submit ratings you did not review. No debugging, source inspection or unrelated windows should appear during the timed task.
+
 ## Verification
 Run `python -m pytest -q`. The extension/browser acceptance test intercepts a **synthetic** RaterHub URL in a disposable Chromium profile. It verifies that Python creates a complete draft, the Chrome extension fills custom sliders and comments, and the Submit action is never invoked. This test does not reach the real RaterHub service.
 

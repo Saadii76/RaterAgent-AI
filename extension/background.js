@@ -18,7 +18,10 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
       ready:{text:"READY",color:"#2563eb"},
       filling:{text:"...",color:"#2563eb"},
       filled:{text:"OK",color:"#15803d"},
-      error:{text:"!",color:"#b91c1c"}
+      error:{text:"!",color:"#b91c1c"},
+      warning5:{text:"5m",color:"#a16207"},
+      warning2:{text:"2m",color:"#c2410c"},
+      warning1:{text:"1m",color:"#b91c1c"}
     };
     const badge=badges[msg.state]||badges.error;
     const tabId=sender.tab.id;

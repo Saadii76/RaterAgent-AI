@@ -17,6 +17,8 @@ import json
 import os
 import re
 import secrets
+import time
+from agent.timebudget import Budget, parse_countdown
 
 from agent.live_adapter import validate_review, allowed_url
 
@@ -31,6 +33,7 @@ snapshots: dict[str,dict] = {}
 drafts: dict[str,dict] = {}
 events: list[dict] = []
 jobs: dict[str,dict] = {}
+budgets: dict[str,Budget] = {}
 
 
 def create_token():
@@ -108,7 +111,7 @@ def save_private_state():
 
 def reset_memory():
     with LOCK:
-        snapshots.clear();drafts.clear();events.clear();jobs.clear()
+        snapshots.clear();drafts.clear();events.clear();jobs.clear();budgets.clear()
 
 
 @app.get("/health")
@@ -132,8 +135,11 @@ async def receive_snapshot(request:Request,x_rateragent_token:str|None=Header(de
         if not previous:
             data["captured"]=now()
             snapshots[task_id]=data
+            budgets[task_id]=Budget.start(task_id,data.get("estimated_time","12 minutes"))
             audit("snapshot_received",task_id,blocks=blocks)
             save_private_state()
+    if os.environ.get("RATERAGENT_LIVE_AUTOSTART")=="1":
+        launch_evaluation(task_id)
     return {"ok":True,"task_id":task_id,"state":"captured"}
 
 
@@ -147,8 +153,26 @@ def task_state(task_id:str,x_rateragent_token:str|None=Header(default=None)):
         return {"task":redact_snapshot(snap),
                 "state":"draft_ready" if draft else jobs.get(task_id,{}).get("state","captured"),
                 "job":jobs.get(task_id),
+                "time_budget":budgets[task_id].status() if task_id in budgets else None,
                 "calibration_dirty":(PRIVATE/f"calibration_dirty_{task_id}.txt").exists(),
                 "draft":draft if draft else None}
+
+
+@app.post("/api/live/clock/{task_id}")
+async def update_clock(task_id:str,request:Request,
+                       x_rateragent_token:str|None=Header(default=None)):
+    """Update the budget only from the site's visible expiration timer."""
+    verify_token(x_rateragent_token)
+    body=await request.json()
+    with LOCK:
+        budget=budgets.get(task_id)
+        if budget is None:raise HTTPException(404,"Unknown task")
+        if body.get("task_url")!=snapshots[task_id]["url"]:
+            raise HTTPException(409,"Task URL changed")
+        raw=body.get("actual_expiration_countdown")
+        if raw is not None and budget.update_actual_expiration(raw):
+            audit("hard_expiration_observed",task_id)
+        return budget.status()
 
 
 @app.get("/api/live/review/{task_id}")
@@ -188,20 +212,66 @@ def draft_from_evidence(task_id:str,evidence:dict,evaluator=None)->dict:
         if set(by_id)!={c["id"] for c in cards}:
             raise ValueError("Missing or additional landing-page evidence")
     guidelines=load_guidelines(str(PRIVATE/"vima_reference.txt"))
+    from agent.live_duplicates import normalized_destination
     ratings={}
-    for card in cards:
+    duplicate_cache={}
+    for index,card in enumerate(cards):
+        if task_id in budgets and not budgets[task_id].can_start_expensive_step():
+            raise TimeoutError("Review reserve reached; no more AI evaluations")
         eid=card["id"]
+        urls=[link.get("href","") for link in card.get("hrefs",[]) if link.get("href")]
+        dedup_key=normalized_destination(urls[0]) if urls else None
+        if dedup_key and dedup_key in duplicate_cache:
+            ratings[eid]=dict(duplicate_cache[dedup_key])
+            audit("exact_duplicate_rating_reused",task_id,block=eid)
+            continue
         item=by_id[eid]
         page=item.get("page","")
         result=item.get("result","")
         if not item.get("page_reviewed") or len(page.strip())<30 or len(result.strip())<20:
             raise ValueError(f"{eid}: landing-page/visible-result evidence insufficient")
         task={"query":snap["query"],"result":result,"page":page}
-        needs,quality,comment=evaluator(task,guidelines,"", "qwen3.5:4b")
+        if evaluator is evaluate and task_id in budgets:
+            remaining=max(1,len(cards)-index)
+            seconds=budgets[task_id].evidence_seconds()
+            if seconds<30:
+                raise TimeoutError("Insufficient remaining time for Ollama")
+            per_result=max(8,min(75,int(seconds/remaining)))
+            needs,quality,comment=evaluator(
+                task,guidelines,"","qwen3.5:4b",
+                timeout=per_result,max_attempts=1)
+        else:
+            needs,quality,comment=evaluator(task,guidelines,"","qwen3.5:4b")
         if item.get("has_quality_control",True) is False:quality=None
         ratings[eid]={"needs":needs,"quality":quality,"comment":comment}
+        if dedup_key:
+            duplicate_cache[dedup_key]=ratings[eid]
         audit("result_evaluated",task_id,block=eid)
     return install_draft(task_id,ratings)
+
+
+@app.post("/api/live/operator-reviewed-draft/{task_id}")
+async def operator_reviewed_draft(task_id:str,request:Request,
+                                  x_rateragent_token:str|None=Header(default=None)):
+    """Install a supervised human-reviewed draft, without claiming Ollama generated it."""
+    verify_token(x_rateragent_token)
+    body=await request.json()
+    with LOCK:
+        snap=snapshots.get(task_id)
+        if not snap:
+            raise HTTPException(404,"No active captured task")
+        if body.get("approval")!=f"REVIEW {snap['url']}" or body.get("task_url")!=snap["url"]:
+            raise HTTPException(403,"Fresh exact-task operator review required")
+    try:
+        draft=install_draft(task_id,body.get("ratings",{}))
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+    with LOCK:
+        audit("operator_reviewed_draft",task_id,provenance="human_supervised",
+              explicit_submit=False)
+        save_private_state()
+    return {"state":"draft_ready","task_id":draft["task_id"],
+            "count":len(draft["ratings"]),"provenance":"human_supervised"}
 
 
 @app.post("/api/live/import-evidence/{task_id}")
@@ -237,7 +307,8 @@ def evaluate_in_worker(task_id, *, resume=False):
             with LOCK:
                 snap=snapshots[task_id]
                 jobs[task_id]={"state":"reading_landing_pages","started":now(),"error":None}
-            evidence=build_evidence(snap)
+            budget=budgets.get(task_id)
+            evidence=build_evidence(snap,budget=budget)
             save_evidence(evidence,path)
             if evidence["missing"]:
                 with LOCK:
@@ -252,6 +323,11 @@ def evaluate_in_worker(task_id, *, resume=False):
         draft_from_evidence(task_id,evidence)
         with LOCK:
             jobs[task_id]={"state":"draft_ready","error":None}
+    except TimeoutError as exc:
+        with LOCK:
+            jobs[task_id]={"state":"review_now","error":str(exc)[:500]}
+            audit("time_budget_exhausted",task_id)
+            save_private_state()
     except Exception as exc:
         with LOCK:
             jobs[task_id]={"state":"error","error":str(exc)[:500]}
@@ -259,18 +335,29 @@ def evaluate_in_worker(task_id, *, resume=False):
             save_private_state()
 
 
+def launch_evaluation(task_id):
+    with LOCK:
+        if task_id not in snapshots:raise ValueError("Unknown task")
+        if task_id in drafts:return "draft_ready"
+        state=jobs.get(task_id,{}).get("state")
+        if state in ("queued","reading_landing_pages","evaluating_with_ollama"):
+            return state
+        if task_id in budgets and not budgets[task_id].can_start_expensive_step():
+            jobs[task_id]={"state":"review_now","error":"Review reserve reached"}
+            return "review_now"
+        jobs[task_id]={"state":"queued","error":None}
+    Thread(target=evaluate_in_worker,args=(task_id,),daemon=True).start()
+    return "queued"
+
+
 @app.post("/api/live/evaluate/{task_id}")
 def trigger_evaluation(task_id:str,x_rateragent_token:str|None=Header(default=None)):
     verify_token(x_rateragent_token)
-    with LOCK:
-        if task_id not in snapshots:raise HTTPException(404,"No captured task")
-        if task_id in drafts:return {"state":"draft_ready","task_id":task_id}
-        state=jobs.get(task_id,{}).get("state")
-        if state in ("reading_landing_pages","evaluating_with_ollama"):
-            return {"state":state,"task_id":task_id}
-        jobs[task_id]={"state":"queued","error":None}
-    Thread(target=evaluate_in_worker,args=(task_id,),daemon=True).start()
-    return {"state":"queued","task_id":task_id}
+    try:
+        state=launch_evaluation(task_id)
+    except ValueError as exc:
+        raise HTTPException(404,str(exc))
+    return {"state":state,"task_id":task_id}
 
 
 @app.post("/api/live/resume/{task_id}")

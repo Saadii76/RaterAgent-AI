@@ -15,6 +15,8 @@ from urllib.error import HTTPError, URLError
 import ipaddress
 import json
 import socket
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from hashlib import sha256
 
 MAX_TEXT=11000
 MAX_PAGE=700_000
@@ -99,7 +101,7 @@ def fetch_page(url):
     return {"url":final_url,"page":text,"page_reviewed":True}
 
 
-def vision_read(image,model=MODEL):
+def vision_read(image,model=MODEL,timeout=120):
     import urllib.request
     if not isinstance(image,dict) or not image.get("base64"):
         raise ValueError("No result image")
@@ -113,43 +115,82 @@ def vision_read(image,model=MODEL):
     req=urllib.request.Request("http://127.0.0.1:11434/api/chat",
                                data=json.dumps(payload).encode(),method="POST",
                                headers={"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=120) as r:
+    with urllib.request.urlopen(req,timeout=timeout) as r:
         result=json.load(r)
     text=result.get("message",{}).get("content","").strip()
     if len(text)<20:raise ValueError("Vision result was too short")
     return text[:4000]
 
 
-def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page,progress=None):
-    """Fetch the landing page FIRST; do not spend model time on blocked pages."""
+def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page,
+                   progress=None,budget=None,max_workers=4):
+    """Bounded parallel public-page retrieval, then conservative image reading.
+
+    Fast common cases do not pay the sequential 10 x 12s network latency.
+    Repeated URLs share page evidence; repeated screenshots share OCR/vision.
+    A budget aborts new expensive work, preserving operator review time.
+    """
+    cards=snapshot["cards"]
     results=[]
     missing={}
     def notify(block,state):
-        if progress is not None:
-            progress(block,state)
-    for card in snapshot["cards"]:
-        block=card["id"]
-        urls=[x.get("href","") for x in card.get("hrefs",[]) if x.get("href")]
-        if not urls:
-            missing[block]="No landing-page link in captured result"
-            notify(block,"missing_url")
-            continue
-        page=None
-        reasons=[]
+        if progress is not None:progress(block,state)
+    if budget is not None and not budget.can_start_expensive_step():
+        raise TimeoutError("Not enough time for landing-page inspection")
+
+    def fetch_one(card):
+        urls=list(dict.fromkeys(x.get("href","") for x in card.get("hrefs",[]) if x.get("href")))
+        if not urls:return None,"No landing-page link in captured result"
+        issues=[]
         for url in urls:
             try:
-                page=fetch(url)
-                break
-            except (ValueError,HTTPError,URLError) as exc:
-                reasons.append(str(exc)[:140])
-        if page is None:
-            missing[block]="Landing page inaccessible: "+"; ".join(reasons[:2])
+                return fetch(url),None
+            except (ValueError,HTTPError,URLError,TimeoutError) as exc:
+                issues.append(str(exc)[:120])
+        return None,"Landing page inaccessible: "+"; ".join(issues[:2])
+
+    # Resolve equivalent destination links before scheduling work.
+    from agent.live_duplicates import normalized_destination
+    url_to_future={}
+    pages={}
+    with ThreadPoolExecutor(max_workers=max(1,min(int(max_workers),4))) as pool:
+        tasks={}
+        for card in cards:
+            urls=[x.get("href","") for x in card.get("hrefs",[]) if x.get("href")]
+            key=normalized_destination(urls[0]) if urls else None
+            key=key or (urls[0] if urls else card["id"])
+            if key not in url_to_future:
+                url_to_future[key]=pool.submit(fetch_one,card)
+            tasks[card["id"]]=url_to_future[key]
+        for card in cards:
+            if budget is not None and not budget.can_start_expensive_step():
+                raise TimeoutError("Landing page collection exceeded time budget")
+            pages[card["id"]]=tasks[card["id"]].result()
+
+    vision_cache={}
+    for card in cards:
+        if budget is not None and not budget.can_start_expensive_step():
+            raise TimeoutError("Result reading exceeded time budget")
+        block=card["id"]
+        page,error=pages[block]
+        if error:
+            missing[block]=error
             notify(block,"blocked_page")
             continue
         result=(card.get("result_text") or "").strip()
         if len(result)<30:
             try:
-                result=vision(card.get("image"))
+                picture=card.get("image")
+                if not picture or not picture.get("base64"):
+                    raise ValueError("No readable result screenshot")
+                key=sha256(picture["base64"].encode()).hexdigest()
+                if key not in vision_cache:
+                    if vision is vision_read and budget is not None:
+                        secs=max(8,min(60,int(budget.evidence_seconds())))
+                        vision_cache[key]=vision(picture,timeout=secs)
+                    else:
+                        vision_cache[key]=vision(picture)
+                result=vision_cache[key]
             except Exception as exc:
                 missing[block]=f"Cannot read result screenshot: {type(exc).__name__}: {str(exc)[:100]}"
                 notify(block,"vision_failed")
@@ -159,8 +200,7 @@ def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page,progress=None)
                         "landing_url":page["url"]})
         notify(block,"evidence_ready")
     return {"task_id":snapshot["url"].split("taskIds=")[-1].split("&")[0],
-            "results":results,"missing":missing,
-            "query":snapshot["query"]}
+            "results":results,"missing":missing,"query":snapshot["query"]}
 
 
 def save_evidence(evidence,path):
