@@ -2,6 +2,16 @@
 
 **Status:** the public repository includes a conservative RaterHub inspector and offline local-AI review draft. The existing synthetic runner remains fully operational. The real-world browser adapter is **not** yet a fully integrated autonomous task agent.
 
+## Preferred route — existing signed-in Chrome Work profile
+
+**Google can block authentication in Playwright-controlled Chromium.** Do not disable Google account protections or transfer cookies.
+
+For a task that you have already acquired in your regular Chrome Work profile, run `inspect-work-chrome.ps1` from the repository. This tool focuses the existing window titled **Rater Hub Task**, verifies the signed-in task URL, opens Chrome's read-only **View Source** tab, exports the page markup to `private_guidelines/raterhub_live_source.html`, then runs `agent.raterhub_source` to generate `private_guidelines/raterhub_field_map_private.json`. It returns to the task tab without filling ratings or submitting. This avoids a new sign-in.
+
+**Verified on one real live task:** the mapping identifies 10 result blocks (L1–L5 and R1–R5), 20 custom EWOK sliders with hidden value inputs, all 10 comments and their show/hide links, the duplicates confirmation, and task-specific query classification controls.
+
+**Limitations:** the markup is a static source export; live JavaScript-generated Submit/Submit and Stop Rating/Cancel controls cannot be validated from this source alone. The current live adapter supports native range inputs, but the **real EWOK slider is custom**. Do not run live form filling until custom-slider interaction and rendered selectors are validated. The separate-browser inspector below remains an optional mock/preflight route, not a workaround for blocked login.
+
 ## User test: inspect without modifying a task
 
 1. Make sure the agent is not running in the synthetic dashboard.
