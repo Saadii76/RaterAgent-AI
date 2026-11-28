@@ -20,8 +20,10 @@ The server stores task snapshots, model evidence, and ratings under `private_gui
 5. In the project directory run `python -m agent.live_controller status` using `.venv\Scripts\python.exe`. Note the captured task ID.
 6. Run `python -m agent.live_controller evaluate --task-id <task_id> --wait`. Python uses local Ollama to read screenshot-backed results and inspect public landing pages.
 7. If the status says **needs_page_evidence**, open `private_guidelines/live_evidence_<task_id>.json`. Add the missing result descriptions and **actual checked landing-page text** for inaccessible pages, set `page_reviewed: true` only when you really inspected the page. Keep all result IDs unique; do not assert that a login wall was reviewed. Run `python -m agent.live_controller resume --task-id <task_id> --wait`.
-8. When the Python-generated draft is complete, the extension enables **Apply reviewed Python draft**. The operator explicitly chooses this, confirms the current task, and watches the extension perform slider and comment interactions.
-9. The extension verifies actual underlying slider values and comments, then displays success/failure. **Review all scores, all comments, flags, task-level intent controls, and duplicates manually before submission.** The bridge never clicks Submit or Submit and Stop Rating.
+8. When the Python-generated draft is complete, the extension shows a small **READY badge on the existing Chrome toolbar icon**; it never inserts an overlay or buttons into RaterHub. Clicking that icon on the acquired task is the explicit approval to fill its ratings and comments. There are no task-page popups or confirmation dialogs.
+9. The extension verifies actual underlying slider values and comments and reports success using the Chrome extension badge/title. **Review all scores, all comments, flags, task-level intent controls, and duplicates manually before submission.** The bridge never clicks Submit or Submit and Stop Rating.
+
+**Clean-screen rule:** During active timed tasks, do not open DevTools, View Source/XML, the Python terminal, localhost dashboard, GitHub, or unrelated websites on the rating screen. Inspection of raw source is a development-only procedure performed separately, not part of live task execution. Only open URLs supplied in the task as necessary to judge the landing pages.
 10. The operator clicks **Submit** for continuation, **Submit and Stop Rating** to end their session, or **Cancel** only when they intend to cancel.
 
 ## Safety boundaries

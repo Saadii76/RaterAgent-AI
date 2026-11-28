@@ -92,7 +92,8 @@ def test_browser_extension_fills_mocked_custom_raterhub_sliders(tmp_path,monkeyp
             page=await context.new_page()
             url="https://www.raterhub.com/evaluation/rater/task/show?taskIds=123456789"
             await page.goto(url)
-            await page.locator("#rateragent-supervised-panel").wait_for(timeout=15000)
+            # The new agent is completely invisible inside the task page.
+            assert await page.locator('[id^="rateragent-supervised-"]').count()==0
             for _ in range(80):
                 if "123456789" in bridge.snapshots:break
                 await asyncio.sleep(.15)
@@ -105,14 +106,38 @@ def test_browser_extension_fills_mocked_custom_raterhub_sliders(tmp_path,monkeyp
             comment="The official page offers enrollment steps but does not establish whether a class schedule confirms registration."
             bridge.install_draft("123456789",{"L1":{
                 "needs":3.5,"quality":4.0,"comment":comment}})
-            page.once("dialog",lambda d: asyncio.create_task(d.accept()))
-            button=page.locator("#rateragent-supervised-apply")
-            await button.wait_for()
-            await page.wait_for_function("!document.querySelector('#rateragent-supervised-apply').disabled",timeout=12000)
-            await button.click()
-            await page.wait_for_function(
-                "document.querySelector('#rateragent-supervised-status').textContent.includes('verified')",
-                timeout=10000)
+            # In production only a click on the RaterAgent Chrome toolbar icon
+            # triggers the background->content message. This test simulates that
+            # exact message from the extension service worker, not the page.
+            worker=None
+            for _ in range(60):
+                worker=next((w for w in context.service_workers if w.url.startswith("chrome-extension://")),None)
+                if worker:break
+                await asyncio.sleep(.2)
+            assert worker is not None
+            for _ in range(60):
+                badge=await worker.evaluate("""async () => {
+                    const tabs=await chrome.tabs.query({});
+                    const tab=tabs.find(t=>t.url?.includes("taskIds=123456789"));
+                    if(!tab) return "";
+                    return await chrome.action.getBadgeText({tabId:tab.id});
+                }""")
+                if badge=="READY":break
+                await asyncio.sleep(.2)
+            assert badge=="READY"
+            accepted=await worker.evaluate("""async () => {
+                const tabs=await chrome.tabs.query({});
+                const tab=tabs.find(t=>t.url?.includes("taskIds=123456789"));
+                return await chrome.tabs.sendMessage(tab.id,{kind:"apply-reviewed-draft"});
+            }""")
+            assert accepted["ok"] is True
+            for _ in range(80):
+                if any(event.get("kind")=="browser_fill_result" and event.get("success")
+                       for event in bridge.events):break
+                await asyncio.sleep(.15)
+            assert any(event.get("kind")=="browser_fill_result" and event.get("success")
+                       for event in bridge.events)
+            assert await page.locator('[id^="rateragent-supervised-"]').count()==0
             assert await page.locator('input[name="left.result.0.stars"]').input_value()=="3.5"
             assert await page.locator('input[name="left.result.0.pagequality"]').input_value()=="4"
             assert await page.locator("#ewok-buds-comment-left-0").input_value()==comment

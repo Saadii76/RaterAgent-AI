@@ -35,42 +35,39 @@ function snapshot(){
     acknowledgement:!!document.querySelector('input[name="acknowledgement"]'),
     dupes:!!document.querySelector('input[name="nomoredupes"]')}};
 }
-const P="rateragent-supervised-";
-function status(msg,error=false){const el=document.getElementById(P+"status");
- if(el){el.textContent=msg;el.style.color=error?"#b91c1c":"#1f2937";}}
-function mount(){
- if(document.getElementById(P+"panel"))return;
- const panel=document.createElement("div");panel.id=P+"panel";
- Object.assign(panel.style,{position:"fixed",top:"100px",right:"15px",zIndex:"2147483646",
-  border:"2px solid #2563eb",borderRadius:"8px",padding:"10px",font:"13px Arial",
-  background:"white",color:"#111827",width:"220px",boxShadow:"0 6px 24px #0003"});
- const label=document.createElement("strong");label.textContent="RaterAgent AI · Live";
- const info=document.createElement("div");info.id=P+"status";info.style.margin="8px 0";info.textContent="Connecting…";
- const button=document.createElement("button");button.id=P+"apply";button.type="button";
- button.textContent="Apply reviewed Python draft";button.disabled=true;
- button.style.cssText="padding:8px;cursor:pointer";
- const note=document.createElement("small");note.textContent="Never acquires or submits tasks.";
- note.style.display="block";note.style.marginTop="7px";
- button.addEventListener("click",async()=>{
-  if(busy)return;busy=true;button.disabled=true;
+// No task-page overlays, calibration controls, or modal dialogs.
+const notify=(state,detail="")=>{
+  chrome.runtime.sendMessage({kind:"rating-status",state,detail,taskId},()=>{void chrome.runtime.lastError;});
+};
+let ready=false;
+async function onApprovedToolbarClick(){
+  if(busy)return;
+  busy=true;
   try{
-   const draft=await api("/api/live/review/"+taskId);
-   if(!confirm("Apply ratings and comments to this exact task? Python fills and verifies; no submission."))return;
-   await applyDraft(draft);
-   await api("/api/live/fill-result/"+taskId,"POST",
-    {task_url:location.href,ok:true,details:"All fields verified"});
-   status("Filled and verified. Review before submitting.");
-  }catch(e){const details=String(e);status(details,true);
-   try{await api("/api/live/fill-result/"+taskId,"POST",
-    {task_url:location.href,ok:false,details})}catch{}}
-  finally{busy=false;button.disabled=false;}
- });
-
- const warning=document.createElement("div");
- warning.id=P+"warning";warning.style.cssText="font-size:11px;color:#991b1b;font-weight:bold;margin-top:8px";
- panel.append(label,info,button,warning,note);document.body.append(panel);
-
+    const draft=await api("/api/live/review/"+taskId);
+    if(draft.task_id!==taskId || draft.task_url!==location.href || draft.submitted)
+      throw Error("Task mismatch; fill refused");
+    await applyDraft(draft);
+    await api("/api/live/fill-result/"+taskId,"POST",
+      {task_url:location.href,ok:true,details:"All fields verified"});
+    notify("filled","All fields verified; review before submitting.");
+  }catch(e){
+    const details=String(e);
+    notify("error",details);
+    try{
+      await api("/api/live/fill-result/"+taskId,"POST",
+        {task_url:location.href,ok:false,details});
+    }catch{}
+  }finally{busy=false;}
 }
+chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+  if(message?.kind!=="apply-reviewed-draft")return;
+  if(!ready){sendResponse({ok:false,error:"Python draft not ready"});return;}
+  // A genuine click on the Chrome extension toolbar is the operator's
+  // explicit, per-task approval. Never submit or acquire a task.
+  sendResponse({ok:true,accepted:true});
+  void onApprovedToolbarClick();
+});
 const numeric=n=>{
  if(typeof n!=="number"||n<1||n>5||Math.abs(n*2-Math.round(n*2))>0.0001)
   throw Error("Invalid rating: "+n);
@@ -139,7 +136,7 @@ async function applyDraft(draft){
   await fillSlider(card,0,entry.needs);
   if(entry.quality!==null)await fillSlider(card,1,entry.quality);
   await fillComment(card,entry.comment);
-  status(id+" filled; checking next block");
+  notify("filling",id+" checked");
  }
  for(const {id,card} of blocks){
   const entry=draft.ratings[id];
@@ -163,18 +160,20 @@ async function poll(){
    captured=true;
   }
   const state=await api("/api/live/task/"+taskId);
-  const button=document.getElementById(P+"apply");
-  if(button)button.disabled=state.state!=="draft_ready";
-  const warning=document.getElementById(P+"warning");
-  if(state.calibration_dirty){
-    if(warning)warning.textContent="WARNING: Temporary technical ratings remain in this task. DO NOT SUBMIT. Replace them with a fully reviewed evaluation or release the task.";
-    status("Calibration values could not be cleared on this task.",true);
-  }else{
-    if(warning)warning.textContent="";
-    status(state.state==="draft_ready"?"Python draft ready. Review before applying.":
-      "Task captured. Python evidence evaluation pending.");
+  ready=state.state==="draft_ready";
+  if(state.calibration_dirty) {
+   notify("error","Temporary calibration values must be reviewed before submission.");
+  } else if(ready){
+   notify("ready","Click the RaterAgent toolbar icon to apply the reviewed draft.");
+  } else {
+   notify("pending","Awaiting Python evidence evaluation.");
   }
- }catch(e){status("Local Python bridge: "+String(e).slice(0,90),true);}
+ }catch(e){
+  ready=false;
+  notify("error","Local Python bridge: "+String(e).slice(0,90));
+ }
 }
-mount();poll();setInterval(poll,5000);
+// Background-only collection/status; RaterHub page is left visually untouched.
+void poll();
+setInterval(poll,5000);
 })();
