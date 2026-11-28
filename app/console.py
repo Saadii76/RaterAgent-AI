@@ -153,6 +153,15 @@ def append_event(event: JournalEvent, request: Request):
     _record(event.kind, event.details)
     return {"logged": True}
 
+@router.get("/api/guidelines/local")
+def local_guidelines(request: Request):
+    _local_only(request)
+    candidate = _root / "private_guidelines" / "vima_reference.txt"
+    return {"available": candidate.is_file(),
+            "source": "Private local reference" if candidate.is_file() else "Bundled synthetic rubric",
+            "path": "private_guidelines/vima_reference.txt" if candidate.is_file() else "",
+            "document_publicly_committed": False}
+
 @router.get("/dashboard", response_class=HTMLResponse)
 def dashboard(request: Request):
     _local_only(request)
@@ -174,7 +183,7 @@ em{color:#b6e961;font-style:normal}.metric{font-weight:700;font-size:25px}
 <div class="layout"><article><h2>Session controls</h2>
 <label>Evaluator</label><select id="evaluator"><option value="ollama">Local Ollama</option><option value="fixture">Deterministic fixture</option></select>
 <label>Model</label><input id="model" value="qwen3.5:4b">
-<label>Guidelines URL (optional)</label><input id="guidelines_url" placeholder="http://127.0.0.1:8000/guidelines.txt">
+<label>Guidelines URL or private local file path</label><input id="guidelines_url" placeholder="http://127.0.0.1:8000/guidelines.txt"><small id="guideline_status">Checking local reference...</small>
 <label>Additional instructions</label><textarea id="instructions" rows="3"></textarea>
 <label>Monitor interval, seconds</label><input id="interval" type="number" min="10" max="86400" value="600">
 <label><input id="monitoring" type="checkbox" checked> Poll again when queue is empty</label>
@@ -196,5 +205,6 @@ async function run(){try{let x=await request('/api/runner/start',{evaluator:inpu
 async function stop(){try{await request('/api/runner/stop');input('notification').textContent='Safe stop requested';refresh()}catch(e){input('notification').textContent=e.message}}
 async function loadBench(){try{let x=await request('/api/benchmark/load');input('notification').textContent='Loaded '+x.loaded+' synthetic benchmark tasks';refresh()}catch(e){input('notification').textContent='Cannot load benchmark: '+e.message}}
 async function refresh(){try{let s=await(await fetch('/api/runner')).json();input('running').textContent=s.running?'RUNNING':'STOPPED';input('task').textContent=s.active_task||'None';input('complete').textContent=s.completed;input('remaining').textContent=s.remaining;input('timer').textContent=s.simulated_timer_running?'On':'Off';input('stopflag').textContent=s.stop_requested?'Yes':'No';input('start').disabled=s.running;input('benchmark').disabled=s.running;let b=await(await fetch('/api/benchmark/report')).json();input('benchmark_score').textContent=b.evaluated+' / '+b.total+' evaluated; '+(b.both_accuracy===null?'n/a':Math.round(b.both_accuracy*100)+'%')+' both ratings match';input('journal').textContent=s.events.map(x=>x.when+' | '+x.kind+' | '+x.details).join('\\n')||'No events yet'}catch(e){input('running').textContent='Cannot connect'}}
-refresh();setInterval(refresh,3000)
+async function detectGuidelines(){try{let r=await(await fetch("/api/guidelines/local")).json();if(r.available && !input("guidelines_url").value){input("guidelines_url").value=r.path;input("guideline_status").textContent="Private reference available on this computer; snapshot does not auto-sync."}else{input("guideline_status").textContent="Using bundled rubric unless a source is provided."}}catch(e){input("guideline_status").textContent="Guidelines lookup unavailable"}}
+detectGuidelines();refresh();setInterval(refresh,3000)
 </script></body></html>"""

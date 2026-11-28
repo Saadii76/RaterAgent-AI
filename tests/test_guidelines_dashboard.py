@@ -55,3 +55,41 @@ def test_pdf_guidelines_fixture():
     text=load_guidelines(str(path))
     assert "Rule 3" in text
     assert "landing page" in text
+
+def test_rating_scale_supports_half_points():
+    from agent.evaluator import validate
+    task = {"query":"Find a recipe", "result":"Recipe listing", "page":"A clear cooking guide with ingredients and timings"}
+    response = {"needs":3.5, "quality":4.5,
+        "comment":"The recipe listing is relevant and the page supplies a clear cooking guide.",
+        "evidence":["A clear cooking guide"],"guideline_refs":["Needs Met","Page Quality"]}
+    assert validate(response,task)[:2] == (3.5,4.5)
+
+def test_rating_scale_rejects_quarter_points():
+    from agent.evaluator import validate
+    task = {"query":"Cooking tips", "result":"Recipe listing", "page":"A clear cooking guide with ingredients and timings"}
+    response = {"needs":3.25,"quality":4.0,
+        "comment":"The recipe listing is relevant and provides evidence in the actual page.",
+        "evidence":["A clear cooking guide"], "guideline_refs":["Needs Met"]}
+    with pytest.raises(ValueError):
+        validate(response,task)
+
+def test_core_scoring_rules_are_kept_in_long_guides():
+    content = ("Preface and purpose.\\n\\n" + "irrelevant details\\n\\n"*100 +
+        "Page Quality Scale\\nLowest score 1. High score 4.\\n\\n" +
+        "Needs Met: FailsM\\nFailsM score 1; HM score 4.\\n\\n" +
+        "How Needs Met and Page Quality Relate\\nPQ ignores query relevance.\\n\\n" +
+        "Extra material repeated.\\n\\n"*100)
+    selected = guideline_context(content, {"query":"boiling an egg","page":"timing chart"}, max_chars=5000)
+    assert "Page Quality Scale" in selected
+    assert "Needs Met: FailsM" in selected
+
+def test_half_point_sliders_and_submission():
+    client.post("/reset")
+    response = client.post("/acquire", follow_redirects=True)
+    assert 'step="0.5"' in response.text
+    response = client.post("/submit/DEMO-001", data={
+        "needs":"3.5", "quality":"4.5",
+        "comment":"The visible page provides a relevant source and clear supporting information."
+    })
+    assert "Submission confirmed" in response.text
+    client.post("/reset")

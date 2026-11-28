@@ -82,6 +82,24 @@ def guideline_context(text: str, task: dict, max_chars=10000):
     """Select relevant guideline passages without sending a huge guide to a small model."""
     if len(text) <= max_chars:
         return text
+    # Reserve room for rubric definitions before retrieving topical excerpts.
+    priority_titles = (
+        "Page Quality Scale", "Needs Met: FailsM", "How Needs Met and Page Quality Relate",
+        "Common errors in Needs Met scoring", "Common errors in Page Quality scoring",
+        "What should I rate?",
+    )
+    reserved = []
+    for title in priority_titles:
+        locations = [m.start() for m in re.finditer(re.escape(title), text, re.I)]
+        if not locations:
+            continue
+        pos = locations[-1] if title == "What should I rate?" else locations[0]
+        excerpt = text[pos:pos + 1050]
+        if excerpt not in reserved:
+            reserved.append("[Core rule: " + title + "]\n" + excerpt)
+    base = "\n\n".join(reserved)
+    if len(base) > max_chars * 0.65:
+        base = base[:int(max_chars * 0.65)]
     snippets = []
     for block in re.split(r"\n\s*\n", text):
         if len(block) <= 1500:
@@ -94,8 +112,8 @@ def guideline_context(text: str, task: dict, max_chars=10000):
         tokens = set(re.findall(r"[a-z0-9]{4,}", snippet.lower()))
         scored.append((len(words & tokens), index, snippet))
     # Preserve front-matter for global instructions; rank the rest by topical overlap.
-    chosen = [snippets[0]]
-    length = len(chosen[0])
+    chosen = [base, snippets[0]]
+    length = sum(len(x) for x in chosen)
     for _, index, snippet in sorted(scored[1:], key=lambda x:(-x[0], x[1])):
         if length + len(snippet) + 30 > max_chars:
             continue

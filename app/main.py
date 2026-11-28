@@ -24,8 +24,8 @@ class Task:
     result: str
     page: str
     done: bool = False
-    needs: int | None = None
-    quality: int | None = None
+    needs: float | None = None
+    quality: float | None = None
     comment: str = ""
 
 items = [
@@ -108,8 +108,8 @@ def task_ui(t, error=""):
 <p><b>Page</b> <span data-field="page">{escape(t.page)}</span></p>
 <p><a href="/page/{t.id}" target="_blank" data-link="landing">Open landing page</a></p>
 {warning}<form action="/submit/{t.id}" method="post">
-<label>Needs Met <input name="needs" aria-label="Needs Met" type="range" min="1" max="5" value="{t.needs or 3}"></label>
-<label>Page Quality <input name="quality" aria-label="Page Quality" type="range" min="1" max="5" value="{t.quality or 3}"></label>
+<label>Needs Met <input name="needs" aria-label="Needs Met" type="range" min="1" max="5" step="0.5" value="{t.needs or 3}"></label>
+<label>Page Quality <input name="quality" aria-label="Page Quality" type="range" min="1" max="5" step="0.5" value="{t.quality or 3}"></label>
 <label>Evaluation comment <textarea name="comment" aria-label="Evaluation comment" required>{escape(t.comment)}</textarea></label>
 <button>Submit Task</button></form>""")
 
@@ -129,7 +129,7 @@ def landing_page(task_id: str):
     return frame(f"<h2>Landing page preview</h2><p>{escape(t.page)}</p>")
 
 @app.post("/submit/{task_id}", response_class=HTMLResponse)
-def submit(task_id: str, needs: int = Form(...), quality: int = Form(...), comment: str = Form("")):
+def submit(task_id: str, needs: float = Form(...), quality: float = Form(...), comment: str = Form("")):
     global active, VALIDATION_ONCE
     with lock:
         t = next((x for x in items if x.id == task_id), None)
@@ -141,7 +141,7 @@ def submit(task_id: str, needs: int = Form(...), quality: int = Form(...), comme
             VALIDATION_ONCE = False
             events.append("simulated_validation_error:" + task_id)
             return task_ui(t, "Simulated validation failure: check fields and retry.")
-        if not 1 <= needs <= 5 or not 1 <= quality <= 5 or len(comment.strip()) < 25:
+        if not 1 <= needs <= 5 or not 1 <= quality <= 5 or (needs * 2) % 1 or (quality * 2) % 1 or len(comment.strip()) < 25:
             events.append("invalid:" + task_id)
             return task_ui(t, "Ratings must be 1-5; comment must be at least 25 characters.")
         t.done = True

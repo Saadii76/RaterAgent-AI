@@ -59,6 +59,14 @@ $env:RATERAGENT_ALLOW_RUNNER="1"
 
 Add `--headed` to show Chromium. The browser is isolated from your personal browser cookies/tabs.
 
+## Private Google Docs guideline reference
+
+On the development laptop, an operator-supplied Google Doc can be stored as an untracked local text snapshot in `private_guidelines/vima_reference.txt`. If the file exists, the dashboard automatically selects that local source. **The content is excluded from Git and must not be redistributed without permission.** It is a snapshot and does not automatically stay synchronized with edits to the original Google Doc.
+
+The scoring engine supports the guide's Needs Met bands (FailsM, SM, MM, HM, FullyM) and Page Quality bands (Lowest, Low, Medium, High, Highest) as numeric 1–5, including half-step values. The synthetic demo always displays both sliders; real task layouts may omit PQ and require an adapter that respects the actual controls. The local engine reads relevant rubric passages rather than blindly assuming the source URL is publicly accessible.
+
+The sample benchmark labels were written for a **different, simplified rubric** and must not be treated as an accuracy score for the private document. Use independent expert-reviewed cases before drawing quality conclusions.
+
 ## Supported guideline sources
 
 The guideline loader accepts explicit text/HTML URLs and readable PDF URLs, as well as existing local text/PDF documents. Long guides are split and retrieved using simple keyword matching; not all sections fit in a small model context. Scanned image-only PDFs, protected websites, and rich browser-dependent documentation need additional adapters. The model is given user preferences in addition to guidelines, with instruction to prioritize the guidelines.
