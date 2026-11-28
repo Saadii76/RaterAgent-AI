@@ -5,7 +5,8 @@ from pathlib import Path
 import argparse
 import json
 import time
-from agent.live_bridge import TOKEN_FILE
+from agent.live_bridge import TOKEN_FILE, STATE_FILE
+from agent.live_duplicates import find_exact_duplicates
 
 API="http://127.0.0.1:8765"
 
@@ -26,6 +27,13 @@ def main():
         for task in data["tasks"]:
             print(task["id"],task["url"],"draft-ready:",task["draft_ready"])
         if not data["tasks"]:print("No task captured; acquire and open a task in the extension first.")
+        if STATE_FILE.exists():
+            state=json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            for tid,snap in state.get("snapshots",{}).items():
+                duplicates=find_exact_duplicates(snap.get("cards",[]))
+                if duplicates:
+                    print("Potential exact-URL duplicates in",tid,duplicates)
+                    print("Inspect landing pages before marking duplicates in RaterHub.")
         return
     if not args.task_id or not args.task_id.isdigit():
         p.error("Evaluation needs --task-id of an already acquired task")
