@@ -9,5 +9,6 @@ data/
 runlogs/
 private_guidelines/
 private_browser_profile/
+extension/config.js
 playwright-report/
 test-results/

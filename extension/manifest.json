@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "RaterAgent AI — Supervised Live Bridge",
+  "version": "0.3.0",
+  "description": "Read and fill only a supervised RaterHub task using local Python. Never submits.",
+  "permissions": [],
+  "host_permissions": [
+    "https://www.raterhub.com/*",
+    "https://raterhub.com/*",
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.raterhub.com/evaluation/rater/task/*",
+        "https://raterhub.com/evaluation/rater/task/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "RaterAgent AI supervised bridge"
+  }
+}

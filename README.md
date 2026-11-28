@@ -59,6 +59,12 @@ $env:RATERAGENT_ALLOW_RUNNER="1"
 
 Add `--headed` to show Chromium. The browser is isolated from your personal browser cookies/tabs.
 
+## Supervised Python-to-Chrome live form filling (Phase 7)
+
+The Work Chrome **Live Bridge** extension connects the operator's already signed-in Chrome Work task to a loopback-only Python/Ollama agent. Python prepares ratings from independently inspected public landing-page evidence and image-backed result blocks. After an explicit in-browser review confirmation, the extension can fill custom Needs Met and Page Quality sliders and per-result comments, then independently verify their values. **It never acquires or submits live tasks.**
+
+Start `start-live-bridge.ps1`, load the unpacked local `extension/` in Work Chrome, acquire a task yourself, and use `python -m agent.live_controller status` and `python -m agent.live_controller evaluate --task-id ID --wait`. Inaccessible pages must receive actual verified evidence before proceeding. Full setup and remaining limitations: [Phase 7 Live Execution](docs/LIVE_EXECUTION.md).
+
 ## Live RaterHub preflight (experimental, read-only)
 
 **Preferred on Windows:** open your already signed-in Chrome **Work** profile, acquire a task yourself, and run `inspect-work-chrome.ps1` or the **RaterAgent Live Inspector** desktop shortcut. This reads the current task source into ignored `private_guidelines/` files and builds a private exact-selector map for left/right result cards, custom EWOK sliders, comments, and duplicate confirmation. It does **not** acquire, fill, or submit anything. Unlike a separate Playwright-controlled Chromium browser, it does not require another Google sign-in.
