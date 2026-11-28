@@ -142,3 +142,38 @@ def test_ten_block_coverage_requires_all_comments():
     del review["R5"]
     with pytest.raises(ValueError):
         validate_review(review,blocks)
+
+def test_supervised_fill_requires_explicit_approval_and_verified_mapping():
+    async def scenario():
+        from playwright.async_api import async_playwright
+        from agent.live_adapter import fill_review_fields
+        document="""<html><body><p>L1 Synthetic rating block</p>
+        <input id="nm" type="range" step=".5" min="1" max="5" value="3">
+        <input id="pq" type="range" step=".5" min="1" max="5" value="3">
+        <textarea id="comment"></textarea><button>Submit</button></body></html>"""
+        async with async_playwright() as p:
+            browser=await p.chromium.launch(headless=True)
+            context=await browser.new_context()
+            await context.route("https://www.raterhub.com/**",
+                lambda route: route.fulfill(body=document, content_type="text/html"))
+            page=await context.new_page()
+            await page.goto("https://www.raterhub.com/evaluation/rater/task/show")
+            snap=await inspect_page(page)
+            rating={"L1":{"needs":4.5,"quality":2.5,
+                           "comment":"The result addresses several aspects of the request but the page has weak sourcing."}}
+            mapping={"L1":{"needs":"#nm","quality":"#pq","comment":"#comment"}}
+            with pytest.raises(PermissionError):
+                await fill_review_fields(page,snap,rating,mapping,approval="OK")
+            assert await page.locator("#nm").input_value()=="3"
+            with pytest.raises(RuntimeError):
+                await fill_review_fields(page,snap,rating,
+                    {"L1":{"needs":"#nonexistent","quality":"#pq","comment":"#comment"}},
+                    approval="APPROVE FILL "+snap.url)
+            assert await page.locator("#pq").input_value()=="3"
+            await fill_review_fields(page,snap,rating,mapping,
+                approval="APPROVE FILL "+snap.url)
+            assert await page.locator("#nm").input_value()=="4.5"
+            assert await page.locator("#pq").input_value()=="2.5"
+            assert await page.locator("#comment").input_value()==rating["L1"]["comment"]
+            await browser.close()
+    asyncio.run(scenario())

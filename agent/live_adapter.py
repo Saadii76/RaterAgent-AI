@@ -176,6 +176,51 @@ async def inspect_page(page) -> Snapshot:
     )
 
 
+async def fill_review_fields(page, snapshot: Snapshot, review: dict, field_map: dict,
+                             *, approval: str) -> None:
+    """Opt-in form fill after confirming the live task and every field selector.
+
+    This never presses a submission button. Each selector must match exactly
+    one visible, enabled input; if mapping is uncertain, do not continue.
+    """
+    if approval != f"APPROVE FILL {snapshot.url}":
+        raise PermissionError("Fresh task-specific FILL approval required")
+    if not allowed_url(page.url) or page.url != snapshot.url:
+        raise RuntimeError("Task navigation changed before filling")
+    validate_review(review, snapshot.block_ids)
+    if set(field_map) != set(snapshot.block_ids):
+        raise ValueError("Missing or unexpected field map entries")
+    # Preflight all selectors before touching any field; avoid partial edits.
+    edits = []
+    for block, rating in review.items():
+        mapped = field_map[block]
+        if not isinstance(mapped, dict):
+            raise ValueError(f"{block}: mapping must be an object")
+        for field in ("needs", "quality", "comment"):
+            expected = rating.get(field)
+            selector = mapped.get(field)
+            if field == "quality" and expected is None:
+                if selector:
+                    raise ValueError(f"{block}: Page Quality is not applicable")
+                continue
+            if not isinstance(selector, str) or not selector.strip():
+                raise ValueError(f"{block}: missing {field} selector")
+            locator = page.locator(selector)
+            if await locator.count() != 1 or not await locator.is_visible() or not await locator.is_enabled():
+                raise RuntimeError(f"{block}: ambiguous or unavailable {field} control")
+            tag = await locator.evaluate("(el) => el.tagName.toLowerCase()")
+            if field == "comment" and tag not in ("textarea","input"):
+                raise RuntimeError(f"{block}: not a writable comment control")
+            if field != "comment":
+                input_type = await locator.get_attribute("type")
+                if input_type != "range":
+                    raise RuntimeError(f"{block}: rating selector does not target a slider")
+            edits.append((locator, field, expected))
+    for locator, field, expected in edits:
+        await locator.fill(str(expected) if field == "comment" else f"{float(expected):g}")
+    await verify_review_fields(page, review, field_map)
+
+
 async def verify_review_fields(page, review: dict, field_map: dict) -> None:
     """Verify actual on-page values using audited per-result field selectors.
 
@@ -235,10 +280,13 @@ async def click_approved_submit(page, snapshot: Snapshot, review: dict,
     await matches.first.click()
 
 
-async def launch_inspector(*, start_url="https://www.raterhub.com/", output=None):
+async def launch_inspector(*, start_url="https://www.raterhub.com/", output=None,
+                           review_file=None, field_map_file=None):
     """Launch a separate browser, let the operator log in, then inspect only."""
     if not allowed_url(start_url):
         raise ValueError("start_url must be an HTTPS RaterHub page")
+    if bool(review_file) != bool(field_map_file):
+        raise ValueError("Review file and audited field-map file must be supplied together")
     from playwright.async_api import async_playwright
     root = Path(__file__).resolve().parents[1]
     profile = root / "private_browser_profile"
@@ -267,6 +315,26 @@ async def launch_inspector(*, start_url="https://www.raterhub.com/", output=None
         print("Detected blocks:", snap.block_ids)
         print("Warnings:", snap.warnings)
         print("Exact actions:", [b["text"] for b in snap.buttons if action_from_label(b["text"])])
+        if review_file and field_map_file:
+            review_data = json.loads(Path(review_file).read_text(encoding="utf-8"))
+            review = review_data.get("ratings", review_data)
+            mapping = json.loads(Path(field_map_file).read_text(encoding="utf-8"))
+            print("The next operation fills mapped fields but DOES NOT submit.")
+            approval = await asyncio.to_thread(input, "Type APPROVE FILL followed by the exact task URL to continue: ")
+            await fill_review_fields(page, snap, review, mapping, approval=approval.strip())
+            print("All mapped sliders/comments have been verified in the page.")
+            print("Review the form visually before approving a submission.")
+            proposed = await asyncio.to_thread(input,
+                "Type APPROVE Submit <exact task URL> or APPROVE Submit and Stop Rating <exact task URL>, otherwise press Enter to skip: ")
+            proposed = proposed.strip()
+            if proposed == f"APPROVE {SUBMIT} {snap.url}":
+                await click_approved_submit(page, snap, review, approval=proposed, field_map=mapping, mode=SUBMIT)
+                print("Submit clicked ONCE. Inspect the resulting page for confirmation.")
+            elif proposed == f"APPROVE {SUBMIT_STOP} {snap.url}":
+                await click_approved_submit(page, snap, review, approval=proposed, field_map=mapping, mode=SUBMIT_STOP)
+                print("Submit and Stop Rating clicked ONCE. Inspect the resulting page for confirmation.")
+            elif proposed:
+                print("Invalid approval; no submission performed.")
         await asyncio.to_thread(input, "Press Enter to close the isolated inspection browser: ")
         await context.close()
 
@@ -275,5 +343,8 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Read-only live RaterHub preflight in isolated Chromium")
     parser.add_argument("--url", default="https://www.raterhub.com/")
+    parser.add_argument("--review-file", default=None, help="Approved private JSON review")
+    parser.add_argument("--field-map-file", default=None, help="Audited JSON mapping of real task controls")
     args = parser.parse_args()
-    asyncio.run(launch_inspector(start_url=args.url))
+    asyncio.run(launch_inspector(start_url=args.url, review_file=args.review_file,
+                                 field_map_file=args.field_map_file))

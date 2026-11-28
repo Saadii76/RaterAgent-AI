@@ -47,7 +47,9 @@ The local Ollama model drafts Needs Met, Page Quality when applicable, and a com
 - **Submit and Stop Rating**: finish the current task and stop rating.
 - **Cancel**: cancel the current task action.
 
-The `agent.live_adapter` module deliberately distinguishes the button names using exact matching. It contains a low-level gated submit helper requiring a fresh, task-specific approval phrase and a verified, unique per-result mapping to actual on-page controls. No audited RaterHub selector map or production submission loop is shipped, so **the inspector cannot submit real tasks**.
+The `agent.live_adapter` module deliberately distinguishes the button names using exact matching. It contains a gated single-task form-fill and submit helper requiring a fresh task-specific approval phrase and a verified, unique per-result mapping to actual on-page controls.
+
+An **advanced opt-in invocation** is `python -m agent.live_adapter --review-file private_guidelines/live_review.json --field-map-file private_guidelines/field_map.json`. This is disabled unless both private files are provided. The operator must manually type a separate approval for filling and (optionally) submitting. **No audited mapping for the real RaterHub page has been created or verified**, so this functionality is only proven against simulated HTML, and the current site will fail closed until a valid mapping is prepared. The helper clicks at most once and does not claim to verify the server-side post-submit outcome. **There is no production submission loop.**
 
 ## Remaining work requiring real, authorized live testing
 
