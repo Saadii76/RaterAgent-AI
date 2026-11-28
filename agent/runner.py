@@ -82,11 +82,12 @@ async def read_task(page):
 
 async def fill_and_verify(page, scores):
     needs, quality, comment = scores
-    for name, value in (("Needs Met", str(needs)), ("Page Quality", str(quality))):
+    for name, value in (("Needs Met", needs), ("Page Quality", quality)):
         slider = page.get_by_role("slider", name=name)
-        await slider.fill(value)
-        if await slider.input_value() != value:
-            raise RuntimeError(name + " slider did not keep its value")
+        await slider.fill(f"{float(value):g}")
+        actual = float(await slider.input_value())
+        if abs(actual - float(value)) > 0.00001:
+            raise RuntimeError(f"{name} slider mismatch: expected {value}, got {actual}")
     field = page.get_by_role("textbox", name="Evaluation comment")
     await field.fill(comment)
     if await field.input_value() != comment:

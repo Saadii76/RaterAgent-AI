@@ -93,3 +93,11 @@ def test_half_point_sliders_and_submission():
     })
     assert "Submission confirmed" in response.text
     client.post("/reset")
+
+def test_operator_stop_immediately_turns_off_simulated_timer():
+    from app.main import timer, audit
+    timer("start")
+    response = client.post("/api/runner/stop")
+    assert response.status_code == 200
+    assert response.json()["stop_requested"] is True
+    assert audit()["timer_running"] is False

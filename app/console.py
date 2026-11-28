@@ -131,7 +131,14 @@ def stop_runner(request: Request):
     global _stop
     with _lock:
         _stop = True
-        _record("stop_requested", "graceful stop after safe checkpoint")
+        # Stop the simulated timer immediately when the operator requests Stop,
+        # even if local inference needs time to reach its next safe checkpoint.
+        from app import main as demo
+        with demo.lock:
+            if demo.timer_running:
+                demo.timer_running = False
+                demo.events.append("demo_timer:stop_by_operator")
+        _record("stop_requested", "graceful stop after safe checkpoint; demo timer off")
         return {"stop_requested": True}
 
 @router.get("/api/runner/stop-requested")
