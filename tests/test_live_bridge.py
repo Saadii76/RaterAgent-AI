@@ -15,7 +15,7 @@ def isolated_bridge(monkeypatch,tmp_path):
     monkeypatch.setattr(bridge,"EXTENSION_CONFIG",tmp_path/"config.js")
     return bridge.create_token()
 
-def test_snapshot_authentication_and_hostname_restriction(isolated_bridge):
+def test_snapshot_authentication_and_hostname_restriction(isolated_bridge,tmp_path):
     client=TestClient(bridge.app)
     sample={"url":"https://www.raterhub.com/evaluation/rater/task/show?taskIds=12345678",
             "query":"Do I need school registration with an existing schedule?",
@@ -25,6 +25,9 @@ def test_snapshot_authentication_and_hostname_restriction(isolated_bridge):
     headers={"X-Rateragent-Token":isolated_bridge}
     assert client.post("/api/live/snapshot",headers=headers,json=sample).status_code==200
     assert client.get("/api/live/task/12345678",headers=headers).json()["state"]=="captured"
+    assert client.get("/api/live/task/12345678",headers=headers).json()["calibration_dirty"] is False
+    (tmp_path/"calibration_dirty_12345678.txt").write_text("Do not submit temporary calibration.")
+    assert client.get("/api/live/task/12345678",headers=headers).json()["calibration_dirty"] is True
     evil=dict(sample,url="https://www.raterhub.com.attacker.test/evaluation/rater/task/show?taskIds=12345679")
     assert client.post("/api/live/snapshot",headers=headers,json=evil).status_code==422
     assert client.get("/api/live/review/12345678",headers=headers).status_code==404

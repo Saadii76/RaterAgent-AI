@@ -147,6 +147,7 @@ def task_state(task_id:str,x_rateragent_token:str|None=Header(default=None)):
         return {"task":redact_snapshot(snap),
                 "state":"draft_ready" if draft else jobs.get(task_id,{}).get("state","captured"),
                 "job":jobs.get(task_id),
+                "calibration_dirty":(PRIVATE/f"calibration_dirty_{task_id}.txt").exists(),
                 "draft":draft if draft else None}
 
 

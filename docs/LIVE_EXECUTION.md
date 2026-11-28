@@ -33,6 +33,16 @@ The server stores task snapshots, model evidence, and ratings under `private_gui
 - The Python server does not expose a public interface. No remote model API, credential capture, persistent browser-debugging port, or injected scripts requiring Chrome security bypass.
 - There is no real Workpuls integration. The other app dashboard timer is simulated.
 
+## Live supervised validation findings
+
+One real acquired RaterHub task was successfully detected in an existing authenticated Chrome Work session and sent to the local Python bridge. All ten result cards, their image-backed screenshots, the query and their landing-page links were captured. A local Ollama vision smoke test successfully transcribed a real search-result screenshot. The duplicate audit detected exact URL matches.
+
+The evidence-first Python worker correctly reported `needs_page_evidence` rather than creating unsupported ratings: YouTube pages exceeded the initial content limit and several Facebook pages lacked sufficiently accessible landing-page content. The real ten-result task was **not** automatically filled or submitted.
+
+A supervised temporary live test also verified that Python's task-specific calibration plan could control an actual RaterHub Needs Met slider, Page Quality slider, and comment field through the Chrome extension and verify the rendered form values. **Critical limitation:** RaterHub retained the temporary slider ratings even after browser reload and in a newly opened tab. The comment was cleared, but the two test slider positions were not reliably reversible. Consequently the experimental live calibration controls have been **removed** from the delivered extension. A local task-specific warning is displayed for that task: do **not** submit it with temporary test ratings. The operator should replace all ratings with a fully reviewed, correct evaluation or use the platform's own release workflow; the agent must never silently submit or release the task.
+
+The synthetic end-to-end browser test still validates that the Python-provided complete draft can be applied by the extension to custom sliders and comments, with a server submission counter remaining zero.
+
 ## Verification
 Run `python -m pytest -q`. The extension/browser acceptance test intercepts a **synthetic** RaterHub URL in a disposable Chromium profile. It verifies that Python creates a complete draft, the Chrome extension fills custom sliders and comments, and the Submit action is never invoked. This test does not reach the real RaterHub service.
 

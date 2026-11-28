@@ -65,7 +65,11 @@ function mount(){
     {task_url:location.href,ok:false,details})}catch{}}
   finally{busy=false;button.disabled=false;}
  });
- panel.append(label,info,button,note);document.body.append(panel);
+
+ const warning=document.createElement("div");
+ warning.id=P+"warning";warning.style.cssText="font-size:11px;color:#991b1b;font-weight:bold;margin-top:8px";
+ panel.append(label,info,button,warning,note);document.body.append(panel);
+
 }
 const numeric=n=>{
  if(typeof n!=="number"||n<1||n>5||Math.abs(n*2-Math.round(n*2))>0.0001)
@@ -82,8 +86,8 @@ function sliderParts(card,n){
  if(!track||!hidden)throw Error(card.id+" missing custom slider "+n);
  return {track,hidden};
 }
-async function fillSlider(card,n,rating){
- numeric(rating);
+async function fillSlider(card,n,rating,allowReset=false){
+ if(rating===0 && allowReset){}else numeric(rating);
  const {track,hidden}=sliderParts(card,n);
  track.scrollIntoView({block:"center"});await new Promise(r=>setTimeout(r,75));
  const b=track.getBoundingClientRect();
@@ -161,8 +165,15 @@ async function poll(){
   const state=await api("/api/live/task/"+taskId);
   const button=document.getElementById(P+"apply");
   if(button)button.disabled=state.state!=="draft_ready";
-  status(state.state==="draft_ready"?"Python draft ready. Review before applying.":
-    "Task captured. Python evidence evaluation pending.");
+  const warning=document.getElementById(P+"warning");
+  if(state.calibration_dirty){
+    if(warning)warning.textContent="WARNING: Temporary technical ratings remain in this task. DO NOT SUBMIT. Replace them with a fully reviewed evaluation or release the task.";
+    status("Calibration values could not be cleared on this task.",true);
+  }else{
+    if(warning)warning.textContent="";
+    status(state.state==="draft_ready"?"Python draft ready. Review before applying.":
+      "Task captured. Python evidence evaluation pending.");
+  }
  }catch(e){status("Local Python bridge: "+String(e).slice(0,90),true);}
 }
 mount();poll();setInterval(poll,5000);

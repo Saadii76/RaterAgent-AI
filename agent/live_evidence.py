@@ -120,20 +120,19 @@ def vision_read(image,model=MODEL):
     return text[:4000]
 
 
-def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page):
+def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page,progress=None):
+    """Fetch the landing page FIRST; do not spend model time on blocked pages."""
     results=[]
     missing={}
+    def notify(block,state):
+        if progress is not None:
+            progress(block,state)
     for card in snapshot["cards"]:
         block=card["id"]
-        result=(card.get("result_text") or "").strip()
-        if len(result)<30:
-            try:result=vision(card.get("image"))
-            except Exception as exc:
-                missing[block]=f"Cannot read result screenshot: {type(exc).__name__}: {str(exc)[:100]}"
-                continue
         urls=[x.get("href","") for x in card.get("hrefs",[]) if x.get("href")]
         if not urls:
             missing[block]="No landing-page link in captured result"
+            notify(block,"missing_url")
             continue
         page=None
         reasons=[]
@@ -145,10 +144,20 @@ def build_evidence(snapshot,*,vision=vision_read,fetch=fetch_page):
                 reasons.append(str(exc)[:140])
         if page is None:
             missing[block]="Landing page inaccessible: "+"; ".join(reasons[:2])
+            notify(block,"blocked_page")
             continue
+        result=(card.get("result_text") or "").strip()
+        if len(result)<30:
+            try:
+                result=vision(card.get("image"))
+            except Exception as exc:
+                missing[block]=f"Cannot read result screenshot: {type(exc).__name__}: {str(exc)[:100]}"
+                notify(block,"vision_failed")
+                continue
         results.append({"id":block,"result":result,"page":page["page"],
                         "page_reviewed":True,"has_quality_control":True,
                         "landing_url":page["url"]})
+        notify(block,"evidence_ready")
     return {"task_id":snapshot["url"].split("taskIds=")[-1].split("&")[0],
             "results":results,"missing":missing,
             "query":snapshot["query"]}

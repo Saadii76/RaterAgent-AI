@@ -98,6 +98,10 @@ def test_browser_extension_fills_mocked_custom_raterhub_sliders(tmp_path,monkeyp
                 await asyncio.sleep(.15)
             assert "123456789" in bridge.snapshots
             assert bridge.snapshots["123456789"]["cards"][0]["id"]=="L1"
+            # Live calibration is disabled: the site can persist test ratings
+            # even after reload, so the production UI contains only draft fill.
+            assert await page.locator("#rateragent-supervised-calibrate").count()==0
+            assert await page.locator('input[name="left.result.0.stars"]').input_value()==""
             comment="The official page offers enrollment steps but does not establish whether a class schedule confirms registration."
             bridge.install_draft("123456789",{"L1":{
                 "needs":3.5,"quality":4.0,"comment":comment}})

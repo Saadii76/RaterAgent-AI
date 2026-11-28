@@ -32,6 +32,6 @@ def test_fetched_landing_page_evidence_is_required():
     result=build_evidence(snapshot,vision=vision,fetch=fetch)
     assert len(result["results"])==1
     assert "R1" in result["missing"]
-    assert called==["vision"]
+    assert called==[]  # Blocked landing pages are detected before expensive vision work.
     assert result["results"][0]["page_reviewed"] is True
     assert result["task_id"]=="12345"
