@@ -1,9 +1,9 @@
-name: Python tests
+name: Python and browser acceptance
 on:
   push:
   pull_request:
 jobs:
-  tests:
+  unit-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,3 +12,26 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+
+  browser-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Launch isolated localhost lab
+        run: |
+          RATERAGENT_ALLOW_RUNNER=1 nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/rateragent-server.log 2>&1 &
+          sleep 3
+      - name: Browser dashboard and 20-case acceptance
+        run: python docs/acceptance.py
+      - name: Upload acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-dashboard-screenshots
+          path: docs/dashboard*.png
+          if-no-files-found: ignore

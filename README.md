@@ -1,98 +1,114 @@
 # RaterAgent AI
 
-**Local-first, no-paid-API autonomous browser evaluation agent** created as an AI engineering portfolio demonstration.
+A **free, local-first, autonomous browser evaluation laboratory** demonstrating task acquisition, guideline-grounded local AI, browser controls, verified submission, recovery, monitoring, and auditability.
 
-![Local task evaluation demo](docs/demo.png)
+![Synthetic evaluation UI](docs/demo.png)
 
-This repository contains a **synthetic task lab**, not a live RaterHub integration. The Glowstone-VIMA timer is simulated. Do not use the demo to claim real work hours or submit to third-party sites without authorization.
+![Operator dashboard](docs/dashboard_benchmark.png)
 
-## Verified on Windows
+> **Scope:** This repository runs against a self-hosted, synthetic evaluation website. It does not connect to real RaterHub, Workpuls, or any employer's production service. The displayed Glowstone-VIMA timer is a simulation, not a record of paid work.
 
-- Python 3.10, Playwright Chromium, Ollama `qwen3.5:4b`
-- Deterministic browser runner: **2/2 synthetic tasks submitted**
-- Real local Ollama inference: **2/2 synthetic tasks submitted**
-- Application validation and recovery tests: **6 passed**
-- Demo timer: starts on acquired tasks and stops on an empty queue
-- Simulated stuck-acquisition recovery, validation repair and SQLite persistence tested
-- Container image built and local Docker endpoint returned HTTP 200
-- GitHub Actions CI runs Python tests on every push
+## Quick start on Windows
 
-## Quick start (Windows)
+The application is installed and tested at `C:\Users\SAAD\Documents\RaterAgent-AI` on the original development laptop.
 
-Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\start-demo.ps1` from this directory. Use `-Fixture` for deterministic sample ratings, `-Headed` for a visible isolated Chromium window, and `-Monitor` to check every 600 seconds while waiting for new local tasks.
+1. Run `open-dashboard.ps1` (or its desktop shortcut). This opens `http://127.0.0.1:8000/dashboard`.
+2. Select **Local Ollama** and `qwen3.5:4b` (or choose the deterministic fixture for fast browser smoke tests).
+3. Optionally enter an HTTP(S) guidelines link, a local text/PDF path, and additional instructions.
+4. Choose the 600-second (10-minute) monitor interval and **Start agent**.
+5. Observe the journal and task state. **Stop safely** asks the running agent to finish or abandon the current operation at a checkpoint.
 
-## Installation
+**Nothing is submitted to any external website.** The agent only submits to the local demo.
 
-Install [Python](https://python.org), [Ollama](https://ollama.com), and optionally Docker Desktop. Ollama requires no paid API key. Download model once:
+For a fresh 20-case demonstration, click **Load 20 benchmark tasks** before Start. This is a hand-labeled synthetic test set, not a validated expert benchmark.
+
+## Software (no API keys or paid tokens)
+
+- Python 3.10+ and FastAPI
+- Playwright with an isolated Chromium browser context
+- Ollama with the locally installed `qwen3.5:4b` model
+- SQLite for task checkpoints and durable execution history
+- pypdf for text-based PDF guideline documents
+- Docker / Compose for the demo web application
+- pytest and GitHub Actions
+
+Model inference can be slow on CPU hardware. The working laptop has about 16 GB RAM and integrated Intel graphics, and local model output sometimes fails validation or differs from reference labels. No paid API is required.
+
+## Installation on another Windows PC
 
 ```powershell
-ollama pull qwen3.5:4b
-```
-
-From the project folder:
-
-```powershell
+git clone https://github.com/Saadii76/RaterAgent-AI.git
+cd RaterAgent-AI
 py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python -m playwright install chromium
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+ollama pull qwen3.5:4b
+powershell -NoProfile -ExecutionPolicy Bypass -File .\open-dashboard.ps1
 ```
 
-In a second terminal:
+To run from command line instead:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-python -m agent.runner --evaluator fixture
+# Start the web app separately
+$env:RATERAGENT_ALLOW_RUNNER="1"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# Second terminal: local AI and ten-minute queue monitoring
+.\.venv\Scripts\python.exe -m agent.runner --evaluator ollama --monitor --interval 600
 ```
 
-For **real local model ratings**:
+Add `--headed` to show Chromium. The browser is isolated from your personal browser cookies/tabs.
+
+## Supported guideline sources
+
+The guideline loader accepts explicit text/HTML URLs and readable PDF URLs, as well as existing local text/PDF documents. Long guides are split and retrieved using simple keyword matching; not all sections fit in a small model context. Scanned image-only PDFs, protected websites, and rich browser-dependent documentation need additional adapters. The model is given user preferences in addition to guidelines, with instruction to prioritize the guidelines.
+
+Example test PDF: [Synthetic guidelines](docs/example_guidelines.pdf). The repository includes no proprietary or employer instruction documents.
+
+## Demonstrated behaviors
+
+- Acquire a task and verify navigation to its ready screen.
+- Recover a task claim after a simulated stuck acquisition.
+- Open the landing page in a new isolated browser tab and inspect its text.
+- Produce ratings with local Ollama and verify quoted source evidence.
+- Set range sliders and enter evidence-based comments.
+- Repair a known validation error without blindly double-submitting.
+- Confirm submission against the task identifier.
+- Store active claims, completed tasks and journal records in SQLite.
+- Continue to the next task; stop the simulated timer when the queue is empty.
+- Optionally check the empty queue every 10 minutes and resume when tasks appear.
+- Accept a graceful Stop command from the dashboard.
+- Keep track of child process state and reconcile the simulated timer after exit.
+
+## Verification and reproducibility
 
 ```powershell
-python -m agent.runner --evaluator ollama --model qwen3.5:4b
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe docs\acceptance.py
 ```
 
-Add `--headed` to watch the agent operate in an isolated Chromium window. Use `--guidelines-url https://...` for another accessible text/HTML guideline, and `--instructions "..."` for additional preferences.
+The browser acceptance exercise automatically tests two sample tasks and twenty additional deterministic synthetic cases. It also saves dashboard screenshots. GitHub Actions runs unit tests and a separate headless browser acceptance job.
 
-To re-populate demo tasks:
+The **20/20 fixture rating agreement** only proves that predetermined reference labels were entered consistently. It is **not** an AI accuracy score. AI-only benchmark runs are reported separately and may have much lower agreement; expert review of the task, rubric, and comments is needed before using decisions in consequential settings.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/reset -Method Post
-```
-
-To check availability every 10 minutes (while the process remains running):
-
-```powershell
-python -m agent.runner --evaluator ollama --monitor --interval 600
-```
-
-Open the demo at http://127.0.0.1:8000 and audit at http://127.0.0.1:8000/audit. Pass `--guidelines-url https://your-guidelines-url` to load an explicit text/HTML rubric (or use the bundled one).
-
-## Docker (demo website)
+## Docker
 
 ```powershell
 docker compose up --build
 ```
 
-Run the Playwright agent and Ollama on the Windows host in separate terminals. Docker Desktop must be started first.
+The Compose service binds port 8000 to **127.0.0.1** and stores SQLite state in `./data`. Docker serves the synthetic website and read-only/operator dashboard, but deliberately does **not** enable dashboard-spawned browser workers. For full end-to-end dashboard control, use the local Windows launcher above. For a browser worker against Docker, run the Python agent and Ollama on the Windows host.
 
 ## Architecture
 
-`app/main.py` exposes a local synthetic queue, rating sliders, validation, submission confirmation, and a simulated timer. `agent/runner.py` launches a fresh isolated Playwright Chromium context, safely reconciles task acquisition, sets controls, verifies submission confirmation, and continues until the queue is empty (or polls again if `--monitor` is set). `agent/evaluator.py` sends guideline text and task evidence to local Ollama and validates structured output.
+See [Architecture](docs/ARCHITECTURE.md) and [Acceptance checklist](docs/ACCEPTANCE.md).
 
-The website and all browser interactions are restricted to the local demo. No login bypass, hidden AI use, private employer task access, or actual Workpuls integration is implemented.
+## Limitations and safe extension points
 
-## Current limitations
+This is an operational **local evaluation lab**, not a universal agent capable of working on arbitrary websites. Actual third-party integration would require a site-specific adapter, authentication, authorization, testing against real UI elements, accurate policy handling, and thorough quality benchmarks. Real Workpuls synchronization and production rating submissions have **not** been implemented. The local demo does not bypass logins, hide AI use, or claim human work.
 
-- Synthetic queue state and active claims are checkpointed in SQLite (`rateragent.sqlite3`) and recover after server restarts. Demo timer always defaults to off on restart.
-- Two small synthetic tasks are provided, not a scored benchmark dataset.
-- Guideline ingestion currently supports text/HTML from a supplied URL. The default demo uses its bundled rubric, and task source pages are opened in an isolated browser tab before evaluation. PDF and complex JS sites require future adapters.
-- Browser recovery and simulated first-submit validation repair have been tested. Use `/simulate/stuck-once` or `/simulate/validation-once` (POST) after `/reset` to reproduce them.
-- An Ollama 500 error and an ungrounded evidence answer were encountered during testing; the evaluator now retries transient transport errors and requests corrected model evidence within a bounded limit, without substituting guessed ratings.
-- Model ratings are not automatically equivalent to human expert labels; verify evidence quality separately.
+No project operator can guarantee arbitrary guideline compliance or perfect decisions. The agent fails closed on malformed output and ambiguous submissions.
 
-Run tests with `python -m pytest -q`.
+## License
 
-## Portfolio focus
-
-Shows automated browser navigation, local LLM inference, structured evaluation, evidence checks, UI state verification, safe retries, and simulated task lifecycle tracking without purchased tokens.
+MIT. The public benchmark tasks and guidelines are synthetic.

@@ -2,15 +2,39 @@
 import argparse
 import asyncio
 import json
+from pathlib import Path
 from urllib.request import Request, urlopen
 from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 from agent.evaluator import fetch_guidelines, evaluate
 
 BASE = "http://127.0.0.1:8000"
 
-def post(path):
-    with urlopen(Request(BASE + path, data=b"", method="POST"), timeout=8) as response:
+def post(path, payload=None):
+    data = b"" if payload is None else json.dumps(payload).encode()
+    with urlopen(Request(BASE + path, data=data, headers={"Content-Type":"application/json"},
+                         method="POST"), timeout=8) as response:
         return response.read()
+
+def journal(kind, detail=""):
+    try:
+        post("/api/runner/event", {"kind": kind, "details": detail})
+    except Exception as exc:
+        print(f"Journal unavailable: {exc}", flush=True)
+
+def should_stop():
+    with urlopen(BASE + "/api/runner/stop-requested", timeout=5) as response:
+        return json.load(response)["stop"]
+
+async def wait_monitor(seconds):
+    # No busy-polling: check operator stop once every 2 seconds.
+    elapsed = 0
+    while elapsed < seconds:
+        if should_stop():
+            return False
+        step = min(2, seconds - elapsed)
+        await asyncio.sleep(step)
+        elapsed += step
+    return not should_stop()
 
 async def recognize(page):
     if await page.locator('[data-state="task-ready"]').count():
@@ -99,29 +123,56 @@ async def run(evaluator_mode="fixture", model="qwen3.5:4b", monitor=False,
         await context.route("**/*", restrict)
         page = await context.new_page()
         try:
-            while completed < max_tasks:
-                task_id = await acquire(page)
-                if task_id is None:
-                    post("/timer/stop")
-                    print("No tasks available; simulated Glowstone-VIMA timer stopped.")
-                    if not monitor:
+            while max_tasks == 0 or completed < max_tasks:
+                if should_stop():
+                    journal("session_done", "Operator requested graceful stop")
+                    print("Safe stop requested.", flush=True)
+                    break
+                try:
+                    task_id = await acquire(page)
+                    if task_id is None:
+                        post("/timer/stop")
+                        journal("queue_empty", "No tasks available; demo timer off")
+                        print("No tasks available; simulated Glowstone-VIMA timer stopped.", flush=True)
+                        if not monitor:
+                            break
+                        journal("monitoring", f"Checking again in {interval} seconds")
+                        print(f"Monitoring again in {interval} seconds.", flush=True)
+                        if not await wait_monitor(interval):
+                            break
+                        continue
+                    journal("task_acquired", task_id)
+                    post("/timer/start")
+                    journal("timer_started", task_id)
+                    task = await read_task(page)
+                    if evaluator_mode == "fixture":
+                        if task_id.startswith("BENCH-"):
+                            cases = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "cases.json").read_text(encoding="utf-8"))
+                            reference = next(x for x in cases if x["id"] == task_id)
+                            scores = (reference["needs"], reference["quality"],
+                                      f"The result says: {task['result']}. The inspected landing page says: {task['page']}.")
+                        else:
+                            scores = {"DEMO-001": (5, 4, "The result offers relevant egg boiling steps and the page gives a timing chart and safety advice."),
+                                      "DEMO-002": (2, 3, "The result introduces Python generally and the page lacks dictionary examples, so it only partly meets the query.")}[task_id]
+                    else:
+                        scores = await asyncio.to_thread(evaluate, task, guidelines, instructions, model)
+                    journal("model_evaluated", f"{task_id}: needs={scores[0]} quality={scores[1]}")
+                    if should_stop():
+                        journal("session_done", f"Stopped before submitting {task_id}")
+                        print("Safe stop before submission.", flush=True)
                         break
-                    print(f"Monitoring again in {interval} seconds.")
-                    await asyncio.sleep(interval)
-                    continue
-                post("/timer/start")
-                task = await read_task(page)
-                if evaluator_mode == "fixture":
-                    scores = {"DEMO-001": (5, 4, "The result offers relevant egg boiling steps and the page gives a timing chart and safety advice."),
-                              "DEMO-002": (2, 3, "The result introduces Python generally and the page lacks dictionary examples, so it only partly meets the query.")}[task_id]
-                else:
-                    scores = await asyncio.to_thread(evaluate, task, guidelines, instructions, model)
-                await submit(page, task_id, scores)
-                completed += 1
-                print(f"Submitted {task_id}; needs={scores[0]}; quality={scores[1]}")
+                    await submit(page, task_id, scores)
+                    completed += 1
+                    journal("task_submitted", task_id)
+                    print(f"Submitted {task_id}; needs={scores[0]}; quality={scores[1]}", flush=True)
+                except Exception as exc:
+                    journal("task_error", f"{type(exc).__name__}: {str(exc)[:350]}")
+                    raise
         finally:
             try:
                 post("/timer/stop")
+                journal("timer_stopped", "Session ended")
+                journal("session_done", f"Tasks submitted in this run: {completed}")
             finally:
                 await context.close()
                 await browser.close()

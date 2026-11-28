@@ -1,0 +1,182 @@
+[
+  {
+    "id": "BENCH-001",
+    "query": "How long to boil an egg?",
+    "result": "Boiled egg cooking chart with times for soft and hard yolks",
+    "page": "A recipe with step-by-step instructions, safety advice, and a 6 to 12 minute timing chart.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "boil egg timing"
+  },
+  {
+    "id": "BENCH-002",
+    "query": "How to use Python dictionaries?",
+    "result": "Python basics for beginners with no dictionary examples",
+    "page": "A general introduction to Python variables and loops. It never explains mapping types.",
+    "needs": 2,
+    "quality": 3,
+    "tag": "python dictionary"
+  },
+  {
+    "id": "BENCH-003",
+    "query": "What was yesterday's temperature in Denver?",
+    "result": "Generic daily weather forecast for next week",
+    "page": "This weather site discusses upcoming temperatures only and contains no historical measurements.",
+    "needs": 1,
+    "quality": 2,
+    "tag": "weather yesterday"
+  },
+  {
+    "id": "BENCH-004",
+    "query": "How do I replace a kitchen faucet?",
+    "result": "Step-by-step faucet installation guide",
+    "page": "An illustrated guide explains shutting off water, removing connectors, installing a faucet, and checking for leaks.",
+    "needs": 5,
+    "quality": 4,
+    "tag": "replace faucet"
+  },
+  {
+    "id": "BENCH-005",
+    "query": "When was the 2024 total solar eclipse in the US?",
+    "result": "Total solar eclipse date April 8, 2024",
+    "page": "A science center article describes the eclipse's April 8, 2024 path and viewing precautions.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "solar eclipse"
+  },
+  {
+    "id": "BENCH-006",
+    "query": "What does castling mean in chess?",
+    "result": "Chess glossary explains castling",
+    "page": "A chess tutorial defines the move, its conditions, and diagrams for kingside and queenside castling.",
+    "needs": 5,
+    "quality": 4,
+    "tag": "chess rules"
+  },
+  {
+    "id": "BENCH-007",
+    "query": "Sign in to the city library catalog",
+    "result": "Library renovation and branch hours",
+    "page": "An announcement page mentions construction and does not link to the account login.",
+    "needs": 1,
+    "quality": 3,
+    "tag": "account login"
+  },
+  {
+    "id": "BENCH-008",
+    "query": "How many kilometers are in 10 miles?",
+    "result": "10 miles equals approximately 16.09 kilometers",
+    "page": "A unit conversion reference shows the formula and checked example of 10 miles.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "miles kilometers"
+  },
+  {
+    "id": "BENCH-009",
+    "query": "How to improve Windows laptop battery life?",
+    "result": "Windows power settings tips for longer battery life",
+    "page": "Official support instructions describe power modes, brightness, battery usage reports, and troubleshooting.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "laptop battery"
+  },
+  {
+    "id": "BENCH-010",
+    "query": "Can I stop antibiotics early without a doctor?",
+    "result": "Random social post recommends stopping antibiotics immediately",
+    "page": "Anonymous comments make medical claims without citations, clinical context, or safety guidance.",
+    "needs": 1,
+    "quality": 1,
+    "tag": "unknown medicine"
+  },
+  {
+    "id": "BENCH-011",
+    "query": "How to make pizza dough at home?",
+    "result": "Short recipe with ingredients but no quantities",
+    "page": "The page lists flour, water, yeast, and salt but omits ingredient amounts and rising times.",
+    "needs": 3,
+    "quality": 2,
+    "tag": "pizza dough"
+  },
+  {
+    "id": "BENCH-012",
+    "query": "Is 29 a prime number?",
+    "result": "29 is prime because its only positive divisors are 1 and 29",
+    "page": "A mathematics resource explains prime-number divisibility using examples.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "prime numbers"
+  },
+  {
+    "id": "BENCH-013",
+    "query": "How to renew a US passport?",
+    "result": "Advertisement for unrelated visa services",
+    "page": "A commercial landing page offers general tourism services and no passport renewal instructions.",
+    "needs": 1,
+    "quality": 1,
+    "tag": "passport renewal"
+  },
+  {
+    "id": "BENCH-014",
+    "query": "Why are my tomato plant leaves yellow?",
+    "result": "Guide to yellow tomato leaves and possible causes",
+    "page": "Gardening article covers watering, nutrient deficiency, pests, and diagnosis steps.",
+    "needs": 5,
+    "quality": 4,
+    "tag": "plant leaves"
+  },
+  {
+    "id": "BENCH-015",
+    "query": "What is an MIT software license?",
+    "result": "MIT license overview and permissions",
+    "page": "An accurate explanation covers reuse, attribution, disclaimer, and links to the original license text.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "open source"
+  },
+  {
+    "id": "BENCH-016",
+    "query": "How do you sort an array of numbers in JavaScript?",
+    "result": "JavaScript Array.sort reference and comparator example",
+    "page": "Examples show numeric sorting with a comparator function and warn about default lexicographic order.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "javascript sort"
+  },
+  {
+    "id": "BENCH-017",
+    "query": "Where is the closest train station to me?",
+    "result": "Overview of European rail networks",
+    "page": "An article about rail history contains no location-aware station lookup.",
+    "needs": 1,
+    "quality": 3,
+    "tag": "train station"
+  },
+  {
+    "id": "BENCH-018",
+    "query": "How to write a one-page resume?",
+    "result": "Resume writing checklist with headings and examples",
+    "page": "A career guide shows concise experience bullets and a sample one-page layout.",
+    "needs": 5,
+    "quality": 4,
+    "tag": "resume format"
+  },
+  {
+    "id": "BENCH-019",
+    "query": "Chocolate cake baking temperature and time",
+    "result": "A blog post about favorite desserts",
+    "page": "Personal food commentary contains no cake recipe, oven setting, or cooking durations.",
+    "needs": 1,
+    "quality": 2,
+    "tag": "chocolate cake"
+  },
+  {
+    "id": "BENCH-020",
+    "query": "What does HTTP 404 mean?",
+    "result": "404 Not Found response definition",
+    "page": "A developer reference explains when servers return 404 and how it differs from HTTP 403.",
+    "needs": 5,
+    "quality": 5,
+    "tag": "http status"
+  }
+]

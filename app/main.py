@@ -3,8 +3,10 @@ from dataclasses import dataclass
 from threading import RLock
 import os
 import sqlite3
+import json
+from pathlib import Path
 from html import escape
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, PlainTextResponse
 
 app = FastAPI(title="RaterAgent AI demo")
@@ -43,6 +45,11 @@ os.makedirs(db_directory, exist_ok=True)
 DB = sqlite3.connect(DB_PATH, check_same_thread=False)
 DB.execute("CREATE TABLE IF NOT EXISTS task_states (id TEXT PRIMARY KEY, done INTEGER, needs INTEGER, quality INTEGER, comment TEXT)")
 DB.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT)")
+DB.execute("CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, kind TEXT NOT NULL, details TEXT NOT NULL)")
+DB.execute("CREATE TABLE IF NOT EXISTS task_catalog (id TEXT PRIMARY KEY, query TEXT NOT NULL, result TEXT NOT NULL, page TEXT NOT NULL)")
+old_catalog = DB.execute("SELECT id, query, result, page FROM task_catalog ORDER BY rowid").fetchall()
+if old_catalog:
+    items[:] = [Task(*entry) for entry in old_catalog]
 DB.commit()
 for item in items:
     stored = DB.execute("SELECT done, needs, quality, comment FROM task_states WHERE id=?", (item.id,)).fetchone()
@@ -53,7 +60,9 @@ if saved_active and any(x.id == saved_active[0] and not x.done for x in items):
     active = saved_active[0]
 
 def persist():
+    DB.execute("DELETE FROM task_catalog")
     for item in items:
+        DB.execute("INSERT INTO task_catalog VALUES (?,?,?,?)", (item.id, item.query, item.result, item.page))
         DB.execute("INSERT OR REPLACE INTO task_states VALUES (?,?,?,?,?)", (item.id, int(item.done), item.needs, item.quality, item.comment))
     DB.execute("INSERT OR REPLACE INTO metadata VALUES ('active', ?)", (active or "",))
     DB.commit()
@@ -173,16 +182,64 @@ def simulate_validation():
     return {"reject_next_submission_once": True}
 
 @app.post("/reset")
-def reset():
+def reset(request: Request):
+    from app.console import runner_state
+    if runner_state(request)["running"]:
+        raise HTTPException(409, "Stop the agent before resetting tasks")
     global active, timer_running, STUCK_ONCE, VALIDATION_ONCE
     active = None
     timer_running = False
     STUCK_ONCE = False
     VALIDATION_ONCE = False
     events.clear()
+    items[:] = [
+        Task("DEMO-001", "How do I boil an egg?", "Simple instructions for boiling an egg, including minutes.", "Detailed food-safety and cooking instructions with a timing chart."),
+        Task("DEMO-002", "Python dictionary tutorial", "A brief introduction to Python programming.", "An introductory article about Python but no examples of dictionaries."),
+    ]
     for t in items:
         t.done = False
         t.needs = t.quality = None
         t.comment = ""
     persist()
     return {"reset": True}
+
+# Loopback-only operator interface
+from app.console import router as operator_router
+app.include_router(operator_router)
+
+@app.post("/api/benchmark/load")
+def load_benchmark(request: Request):
+    from app.console import _local_only, _record
+    _local_only(request)
+    from app.console import runner_state
+    if runner_state(request)["running"]:
+        raise HTTPException(409, "Stop the agent before loading a new benchmark")
+    global active, timer_running
+    with lock:
+        examples = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "cases.json").read_text(encoding="utf-8"))
+        if not (10 <= len(examples) <= 500):
+            raise HTTPException(400, "Unexpected benchmark size")
+        active = None
+        timer_running = False
+        items[:] = [Task(e["id"],e["query"],e["result"],e["page"]) for e in examples]
+        persist()
+    _record("benchmark_loaded", str(len(items)) + " synthetic cases")
+    return {"loaded": len(items), "description": "Synthetic benchmark, reference ratings not expert-validated"}
+
+@app.get("/api/benchmark/report")
+def benchmark_report(request: Request):
+    from app.console import _local_only
+    _local_only(request)
+    cases = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "cases.json").read_text(encoding="utf-8"))
+    labels = {e["id"]: e for e in cases}
+    completed = [t for t in items if t.id in labels and t.done]
+    score_both = sum(t.needs == labels[t.id]["needs"] and t.quality == labels[t.id]["quality"] for t in completed)
+    score_needs = sum(t.needs == labels[t.id]["needs"] for t in completed)
+    score_quality = sum(t.quality == labels[t.id]["quality"] for t in completed)
+    n = len(completed)
+    return {"total": len(cases), "evaluated": n, "both_exact": score_both,
+            "needs_exact": score_needs, "quality_exact": score_quality,
+            "both_accuracy": round(score_both/n, 3) if n else None,
+            "needs_accuracy": round(score_needs/n, 3) if n else None,
+            "quality_accuracy": round(score_quality/n, 3) if n else None,
+            "caveat": "Hand-written synthetic reference labels; not a blinded expert quality assessment."}
