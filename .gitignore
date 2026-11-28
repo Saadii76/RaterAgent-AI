@@ -8,5 +8,6 @@ __pycache__/
 data/
 runlogs/
 private_guidelines/
+private_browser_profile/
 playwright-report/
 test-results/

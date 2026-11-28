@@ -205,6 +205,9 @@ em{color:#b6e961;font-style:normal}.metric{font-weight:700;font-size:25px}
 <p><a style="color:#b6e961" href="/" target="_blank">Open synthetic rating website</a></p>
 <h3>Execution journal</h3><pre id="journal">—</pre></article></div>
 <p class="muted">No session starts automatically. Stop is graceful: the agent finishes or abandons the current operation at a safe checkpoint.</p>
+<article><h2>Live-site inspector (experimental)</h2><p>The Start agent button above runs <strong>synthetic localhost tasks only</strong>.
+For a separate read-only RaterHub inspection, run <code>inspect-live.ps1</code> on your laptop.
+No external task acquisition, form filling, or real submission is enabled through this dashboard.</p></article>
 <script>
 function input(id){return document.getElementById(id)}
 async function request(path,body){let response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});let data=await response.json();if(!response.ok)throw Error(data.detail||response.status);return data}

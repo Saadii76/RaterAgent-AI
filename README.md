@@ -59,6 +59,12 @@ $env:RATERAGENT_ALLOW_RUNNER="1"
 
 Add `--headed` to show Chromium. The browser is isolated from your personal browser cookies/tabs.
 
+## Live RaterHub preflight (experimental, read-only)
+
+The optional **supervised live inspector** is separate from the automated localhost demo. Run `inspect-live.ps1` on Windows to launch a dedicated Chromium profile, then sign in and open an acquired task manually. The inspector saves a private text/control snapshot and screenshot, but does not acquire, fill, or submit live tasks. The operator may then generate a **local Ollama review draft** from independently inspected per-result evidence via `python -m agent.live_review`. See [Live Integration](docs/LIVE_INTEGRATION.md).
+
+Real site control mapping, evidence-rich evaluation benchmarks, external submission verification, and actual Workpuls integration remain **unverified and unavailable**. Do not misrepresent this prototype as a production live-bot.
+
 ## Private Google Docs guideline reference
 
 On the development laptop, an operator-supplied Google Doc can be stored as an untracked local text snapshot in `private_guidelines/vima_reference.txt`. If the file exists, the dashboard automatically selects that local source. **The content is excluded from Git and must not be redistributed without permission.** It is a snapshot and does not automatically stay synchronized with edits to the original Google Doc.
