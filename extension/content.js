@@ -40,8 +40,8 @@ function snapshot(){
 const notify=(state,detail="")=>{
   chrome.runtime.sendMessage({kind:"rating-status",state,detail,taskId},()=>{void chrome.runtime.lastError;});
 };
-let ready=false;
-async function onApprovedToolbarClick(){
+let ready=false, fillAttempted=false;
+async function onAutomaticDraftReady(){
   if(busy)return;
   busy=true;
   try{
@@ -61,14 +61,8 @@ async function onApprovedToolbarClick(){
     }catch{}
   }finally{busy=false;}
 }
-chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
-  if(message?.kind!=="apply-reviewed-draft")return;
-  if(!ready){sendResponse({ok:false,error:"Python draft not ready"});return;}
-  // A genuine click on the Chrome extension toolbar is the operator's
-  // explicit, per-task approval. Never submit or acquire a task.
-  sendResponse({ok:true,accepted:true});
-  void onApprovedToolbarClick();
-});
+// Once a complete Python draft is ready, fill automatically exactly once.
+// Submission remains a manual user action.
 const numeric=n=>{
  if(typeof n!=="number"||n<1||n>5||Math.abs(n*2-Math.round(n*2))>0.0001)
   throw Error("Invalid rating: "+n);
@@ -175,13 +169,17 @@ async function poll(){
   ready=state.state==="draft_ready";
   if(state.calibration_dirty) {
    notify("error","Temporary calibration values must be reviewed before submission.");
+  } else if(ready && !fillAttempted){
+   fillAttempted=true;
+   notify("filling","Complete draft ready; applying automatically.");
+   void onAutomaticDraftReady();
   } else if(budget?.warning_seconds){
    const n=Math.ceil(budget.warning_seconds/60);
    notify("warning"+n, n+" minute time-budget warning: review and submit the task manually.");
   } else if(state.state==="review_now" || budget?.analysis_stopped){
    notify("warning1","Time reserved for your review. No further AI work will start.");
   } else if(ready){
-   notify("ready","Click the RaterAgent toolbar icon to apply the reviewed draft.");
+   // Fill already attempted for this task; never repeat automatically.
   } else if(state.state==="needs_page_evidence"){
    notify("error","Landing-page evidence incomplete. Review directly in task.");
   } else {

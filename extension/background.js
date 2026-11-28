@@ -43,9 +43,5 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
   }).catch(e=>respond({error:String(e)}));
   return true;
 });
-// Clicking the extension icon is the only UI-based fill approval.
-// It never opens a tab, DevTools, View Source, a popup, or a task overlay.
-chrome.action.onClicked.addListener(tab=>{
-  if(!allowedTab(tab.url))return;
-  chrome.tabs.sendMessage(tab.id,{kind:"apply-reviewed-draft"},()=>{void chrome.runtime.lastError;});
-});
+// Drafts are auto-applied by the task-specific content script when fully ready.
+// The toolbar is status-only. It never opens pages or submits a task.
